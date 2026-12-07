@@ -267,11 +267,16 @@ export default function HomeScreen({ navigation, route }) {
               key={tab.id}
               style={styles.tabItem}
               onPress={() => {
-                setActiveTab(tab.id);
                 if (tab.id === 'plans') {
                   navigation.navigate('PendingActions', {
                     establishment: currentEstablishment,
                   });
+                } else if (tab.id === 'profile') {
+                  navigation.navigate('Profile', {
+                    establishment: currentEstablishment,
+                  });
+                } else {
+                  setActiveTab(tab.id);
                 }
               }}
               activeOpacity={0.7}

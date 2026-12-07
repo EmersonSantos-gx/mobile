@@ -14,6 +14,12 @@ import EstablishmentsScreen from '../modules/home/screens/EstablishmentsScreen';
 import EstablishmentPanelScreen from '../modules/home/screens/EstablishmentPanelScreen';
 import InspectionReportScreen from '../modules/inspections/screens/InspectionReportScreen';
 import PendingActionsScreen from '../modules/plans/screens/PendingActionsScreen';
+import ProfileScreen from '../modules/profile/screens/ProfileScreen';
+import NotificationPreferencesScreen from '../modules/profile/screens/NotificationPreferencesScreen';
+import SecurityAccountScreen from '../modules/profile/screens/SecurityAccountScreen';
+import ProfileEstablishmentsScreen from '../modules/profile/screens/ProfileEstablishmentsScreen';
+import DeveloperScreen from '../modules/profile/screens/DeveloperScreen';
+import PersonalDataScreen from '../modules/profile/screens/PersonalDataScreen';
 
 const Stack = createNativeStackNavigator();
 
@@ -36,6 +42,12 @@ export default function Routes() {
         <Stack.Screen name="EstablishmentPanel" component={EstablishmentPanelScreen} />
         <Stack.Screen name="InspectionReport" component={InspectionReportScreen} />
         <Stack.Screen name="PendingActions" component={PendingActionsScreen} />
+        <Stack.Screen name="Profile" component={ProfileScreen} />
+        <Stack.Screen name="NotificationPreferences" component={NotificationPreferencesScreen} />
+        <Stack.Screen name="SecurityAccount" component={SecurityAccountScreen} />
+        <Stack.Screen name="ProfileEstablishments" component={ProfileEstablishmentsScreen} />
+        <Stack.Screen name="Developer" component={DeveloperScreen} />
+        <Stack.Screen name="PersonalData" component={PersonalDataScreen} />
       </Stack.Navigator>
     </NavigationContainer>
   );
