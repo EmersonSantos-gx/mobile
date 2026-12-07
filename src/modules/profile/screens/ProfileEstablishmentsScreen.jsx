@@ -232,16 +232,15 @@ export default function ProfileEstablishmentsScreen({ navigation, route }) {
           )}
 
           {/* Botão: + Cadastrar estabelecimento */}
-          <TouchableOpacity
-            style={[styles.primaryButton, styles.addButton]}
-            activeOpacity={0.85}
-            onPress={() =>
-              Alert.alert(
-                'Novo estabelecimento',
-                'Formulário de cadastro de unidade em breve.'
-              )
-            }
-          >
+        <TouchableOpacity
+        style={[styles.primaryButton, styles.addButton]}
+        activeOpacity={0.85}
+        onPress={() =>
+            navigation.navigate('RegisterEstablishmentStep1', {
+            establishment: currentUnit,
+            })
+        }
+        >
             <Text style={styles.primaryButtonText}>
               + Cadastrar estabelecimento
             </Text>

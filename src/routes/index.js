@@ -20,6 +20,8 @@ import SecurityAccountScreen from '../modules/profile/screens/SecurityAccountScr
 import ProfileEstablishmentsScreen from '../modules/profile/screens/ProfileEstablishmentsScreen';
 import DeveloperScreen from '../modules/profile/screens/DeveloperScreen';
 import PersonalDataScreen from '../modules/profile/screens/PersonalDataScreen';
+import RegisterEstablishmentStep1Screen from '../modules/profile/screens/RegisterEstablishmentStep1Screen';
+import RegisterEstablishmentStep2Screen from '../modules/profile/screens/RegisterEstablishmentStep2Screen';
 
 const Stack = createNativeStackNavigator();
 
@@ -48,6 +50,8 @@ export default function Routes() {
         <Stack.Screen name="ProfileEstablishments" component={ProfileEstablishmentsScreen} />
         <Stack.Screen name="Developer" component={DeveloperScreen} />
         <Stack.Screen name="PersonalData" component={PersonalDataScreen} />
+        <Stack.Screen name="RegisterEstablishmentStep1" component={RegisterEstablishmentStep1Screen} />
+        <Stack.Screen name="RegisterEstablishmentStep2" component={RegisterEstablishmentStep2Screen} />
       </Stack.Navigator>
     </NavigationContainer>
   );
