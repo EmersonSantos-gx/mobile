@@ -64,14 +64,16 @@ export default function PlansScheduleScreen({ navigation }) {
   const monthPrefix = `${ano}-${String(mes + 1).padStart(2, '0')}`;
 
   const carregarConsultorias = useCallback(async () => {
-    try {
-      setLoading(true);
-      const lista = await plansService.listConsultations(monthPrefix);
-      setConsultorias(Array.isArray(lista) ? lista : []);
-    } finally {
-      setLoading(false);
-    }
-  }, [monthPrefix]);
+  try {
+    setLoading(true);
+    const lista = await plansService.listConsultations(monthPrefix);
+    setConsultorias(Array.isArray(lista) ? lista : []);
+  } catch {
+    setConsultorias([]);
+  } finally {
+    setLoading(false);
+  }
+}, [monthPrefix]);
 
   useFocusEffect(
     useCallback(() => {

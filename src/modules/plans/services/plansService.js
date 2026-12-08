@@ -4,31 +4,31 @@ let consultationsStore = [];
 
 export const plansService = {
   async listConsultations(paramsOrMonth = {}) {
-    const month =
-      typeof paramsOrMonth === 'string'
-        ? paramsOrMonth
-        : paramsOrMonth?.month || '';
-    const date =
-      typeof paramsOrMonth === 'object' && paramsOrMonth !== null
-        ? paramsOrMonth.date || ''
-        : '';
-    const establishmentId =
-      typeof paramsOrMonth === 'object' && paramsOrMonth !== null
-        ? paramsOrMonth.establishmentId || ''
-        : '';
+  const month =
+    typeof paramsOrMonth === 'string'
+      ? paramsOrMonth
+      : paramsOrMonth?.month || '';
+  const date =
+    typeof paramsOrMonth === 'object' && paramsOrMonth !== null
+      ? paramsOrMonth.date || ''
+      : '';
+  const establishmentId =
+    typeof paramsOrMonth === 'object' && paramsOrMonth !== null
+      ? paramsOrMonth.establishmentId || ''
+      : '';
 
-    const { data } = await api.get('/consultations', {
-      params: {
-        ...(month ? { month } : {}),
-        ...(date ? { date } : {}),
-        ...(establishmentId ? { establishment_id: establishmentId } : {}),
-      },
-    });
+  const { data } = await api.get('/consultations', {
+    params: {
+      ...(month ? { month } : {}),
+      ...(date ? { date } : {}),
+      ...(establishmentId ? { establishment_id: establishmentId } : {}),
+    },
+  });
 
-    const list = Array.isArray(data) ? data : [];
-    consultationsStore = list;
-    return list;
-  },
+  const list = Array.isArray(data) ? data : [];
+  consultationsStore = list;
+  return list;
+},
 
   async createConsultation(payload) {
     const { data } = await api.post('/consultations', payload);
