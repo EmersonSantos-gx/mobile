@@ -1,27 +1,32 @@
 {
   "expo": {
-    "name": "mobile",
-    "slug": "mobile",
+    "name": "Nutrysan",
+    "slug": "nutrysan-mobile",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#0B343E"
+    },
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "space.nutrysanconsultoria.app"
     },
     "android": {
+      "package": "space.nutrysanconsultoria.app",
       "adaptiveIcon": {
-        "backgroundColor": "#0B343E",
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
+        "backgroundColor": "#0B343E"
       }
     },
     "web": {
       "favicon": "./assets/favicon.png"
     },
-    "plugins": [
-      "expo-sharing"
-    ]
+    "extra": {
+      "apiDomain": "https://nutrysanconsultoria.space"
+    }
   }
 }

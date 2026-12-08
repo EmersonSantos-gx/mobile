@@ -1,86 +1,8 @@
 import * as DocumentPicker from 'expo-document-picker';
 import * as Sharing from 'expo-sharing';
+import api from '../../../services/api';
 
-const INITIAL_DOCUMENTS = [
-  {
-    id: 'doc-1',
-    type: 'Inspeção',
-    categoryLabel: 'Inspeções',
-    title: 'Relatório de inspeção',
-    establishmentName: 'Dev & Code',
-    version: '1.0',
-    reviewDate: '04/12/2026',
-    dateLabel: '04 dez 2026',
-    fileFormat: 'PDF',
-    fileName: 'relatorio-inspecao.pdf',
-    fileUri: null,
-    summary:
-      'Relatório técnico consolidado da vistoria sanitária com avaliação de conformidade e registros da unidade.',
-    sections: [
-      '01 Avaliação geral e conformidade',
-      '02 Apontamentos e planos de ação',
-    ],
-  },
-  {
-    id: 'doc-2',
-    type: 'Manual',
-    categoryLabel: 'Manuais',
-    title: 'Manual de boas práticas',
-    establishmentName: 'Cheiro da Terra',
-    version: '2.0',
-    reviewDate: '07/12/2026',
-    dateLabel: '02 dez 2026',
-    fileFormat: 'PDF',
-    fileName: 'manual-boas-praticas.pdf',
-    fileUri: null,
-    summary:
-      'Este manual reúne as rotinas da unidade para o preparo, o armazenamento e a higienização dos alimentos.',
-    sections: [
-      '01 Higiene e organização',
-      '02 Registros da cozinha',
-    ],
-  },
-  {
-    id: 'doc-3',
-    type: 'Licença',
-    categoryLabel: 'Licenças',
-    title: 'Licença sanitária',
-    establishmentName: 'Dev & Code',
-    version: '1.0',
-    reviewDate: '28/11/2026',
-    dateLabel: '28 nov 2026',
-    fileFormat: 'PDF',
-    fileName: 'licenca-sanitaria.pdf',
-    fileUri: null,
-    summary:
-      'Documento comprobatório de regularidade sanitária do estabelecimento perante o órgão competente.',
-    sections: [
-      '01 Dados cadastrais da unidade',
-      '02 Validade e condições sanitárias',
-    ],
-  },
-  {
-    id: 'doc-4',
-    type: 'POP',
-    categoryLabel: 'POPs',
-    title: 'Higienização de superfícies',
-    establishmentName: 'Dev & Code',
-    version: '1.2',
-    reviewDate: '25/11/2026',
-    dateLabel: '25 nov 2026',
-    fileFormat: 'PDF',
-    fileName: 'pop-higienizacao-superficies.pdf',
-    fileUri: null,
-    summary:
-      'Procedimento Operacional Padronizado com frequência, diluição e conferência da higienização de bancadas e utensílios.',
-    sections: [
-      '01 Materiais e diluições',
-      '02 Passo a passo e conferência',
-    ],
-  },
-];
-
-let documentsStore = [...INITIAL_DOCUMENTS];
+let documentsStore = [];
 
 const TYPE_TO_PLURAL = {
   Manual: 'Manuais',
@@ -89,16 +11,54 @@ const TYPE_TO_PLURAL = {
   POP: 'POPs',
 };
 
+function enrichDocWithSections(doc) {
+  return {
+    ...doc,
+    sections: doc.sections || [
+      '01 Identificação e escopo',
+      '02 Diretrizes e registros da unidade',
+    ],
+  };
+}
+
+function formatTodayBR() {
+  const d = new Date();
+  const day = String(d.getDate()).padStart(2, '0');
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const year = d.getFullYear();
+  return `${day}/${month}/${year}`;
+}
+
+export async function fetchDocumentsList(params = {}) {
+  const queryParams = {};
+  if (params.establishmentId) {
+    queryParams.establishment_id = params.establishmentId;
+  }
+  if (params.type && params.type !== 'Todos') {
+    queryParams.category = params.type;
+  }
+  if (params.q) {
+    queryParams.q = params.q;
+  }
+
+  const { data } = await api.get('/documents', { params: queryParams });
+  const mapped = Array.isArray(data) ? data.map(enrichDocWithSections) : [];
+  documentsStore = mapped;
+  return mapped;
+}
+
 export function getDocumentsList() {
-  return [...documentsStore];
+  return documentsStore.map(enrichDocWithSections);
 }
 
 export function getDocumentById(id) {
-  return documentsStore.find((item) => item.id === id) || documentsStore[0];
+  const found = documentsStore.find((item) => String(item.id) === String(id));
+  return found ? enrichDocWithSections(found) : null;
 }
 
-export function addDocumentRecord(payload) {
+function buildLocalDocRecord(payload) {
   const categoryLabel = TYPE_TO_PLURAL[payload.type] || 'Manuais';
+  const todayBR = formatTodayBR();
   const fileName =
     payload.fileName ||
     `${payload.title
@@ -108,50 +68,91 @@ export function addDocumentRecord(payload) {
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/(^-|-$)/g, '') || 'documento'}.pdf`;
 
-  const newDoc = {
+  return enrichDocWithSections({
     id: `doc-${Date.now()}`,
+    establishmentId: String(payload.establishmentId || ''),
     type: payload.type || 'Manual',
     categoryLabel,
     title: payload.title.trim(),
-    establishmentName: payload.establishmentName || 'Dev & Code',
+    establishmentName: payload.establishmentName || '',
     version: payload.version?.trim() || '1.0',
-    reviewDate: payload.reviewDate?.trim() || '07/12/2026',
-    dateLabel: '07 dez 2026',
+    reviewDate: payload.reviewDate?.trim() || todayBR,
+    dateLabel: todayBR,
     fileFormat: 'PDF',
     fileName,
     fileUri: payload.fileUri || null,
-    summary: `Documento do tipo ${
-      payload.type || 'Manual'
-    } vinculado à unidade ${payload.establishmentName || 'Dev & Code'}.`,
-    sections: [
-      '01 Identificação e escopo',
-      '02 Diretrizes e registros da unidade',
-    ],
-  };
+    fileUrl: '',
+    summary: `Documento do tipo ${payload.type || 'Manual'}.`,
+  });
+}
 
+export async function addDocumentRecordAsync(payload) {
+  const estId = payload.establishmentId;
+  const docType = payload.type || 'Manual';
+  const docVersion = payload.version?.trim() || '1.0';
+  const reviewDate = payload.reviewDate?.trim() || formatTodayBR();
+
+  let responseData = null;
+
+  if (payload.fileUri) {
+    const formData = new FormData();
+    if (estId) formData.append('establishmentId', String(estId));
+    formData.append('title', payload.title.trim());
+    formData.append('type', docType);
+    formData.append('version', docVersion);
+    formData.append('reviewDate', reviewDate);
+    formData.append('file', {
+      uri: payload.fileUri,
+      name: payload.fileName || 'documento.pdf',
+      type: 'application/pdf',
+    });
+
+    const { data } = await api.post('/documents', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    responseData = data;
+  } else {
+    const { data } = await api.post('/documents', {
+      establishmentId: estId,
+      title: payload.title.trim(),
+      type: docType,
+      version: docVersion,
+      reviewDate,
+      fileName: payload.fileName,
+    });
+    responseData = data;
+  }
+
+  const created = enrichDocWithSections({
+    ...responseData,
+    establishmentName:
+      responseData?.establishmentName || payload.establishmentName || '',
+  });
+  documentsStore = [created, ...documentsStore];
+  return created;
+}
+
+export function addDocumentRecord(payload) {
+  const newDoc = buildLocalDocRecord(payload);
   documentsStore = [newDoc, ...documentsStore];
   return newDoc;
 }
 
 export async function pickDocumentFile(fallbackTitle = 'documento') {
-  try {
-    if (DocumentPicker?.getDocumentAsync) {
-      const result = await DocumentPicker.getDocumentAsync({
-        type: 'application/pdf',
-        copyToCacheDirectory: true,
-      });
+  if (DocumentPicker?.getDocumentAsync) {
+    const result = await DocumentPicker.getDocumentAsync({
+      type: 'application/pdf',
+      copyToCacheDirectory: true,
+    });
 
-      if (!result.canceled && result.assets?.length) {
-        const asset = result.assets[0];
-        return {
-          fileName: asset.name || 'documento.pdf',
-          fileUri: asset.uri,
-        };
-      }
-      return null;
+    if (!result.canceled && result.assets?.length) {
+      const asset = result.assets[0];
+      return {
+        fileName: asset.name || 'documento.pdf',
+        fileUri: asset.uri,
+      };
     }
-  } catch {
-    // Fallback local caso o pacote não esteja configurado no ambiente atual
+    return null;
   }
 
   const slug =
@@ -160,7 +161,7 @@ export async function pickDocumentFile(fallbackTitle = 'documento') {
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '')
       .replace(/[^a-z0-9]+/g, '-')
-      .replace(/(^-|-$)/g, '') || 'manual-boas-praticas';
+      .replace(/(^-|-$)/g, '') || 'documento';
 
   return {
     fileName: `${slug}.pdf`,
@@ -170,10 +171,16 @@ export async function pickDocumentFile(fallbackTitle = 'documento') {
 
 export async function shareDocumentPdf(doc, onFallbackAlert) {
   try {
-    if (doc?.fileUri && Sharing?.isAvailableAsync) {
+    const shareTarget =
+      doc?.fileUri ||
+      (doc?.fileUrl && api.defaults?.baseURL
+        ? `${api.defaults.baseURL.replace(/\/$/, '')}${doc.fileUrl}`
+        : null);
+
+    if (shareTarget && Sharing?.isAvailableAsync) {
       const available = await Sharing.isAvailableAsync();
       if (available) {
-        await Sharing.shareAsync(doc.fileUri, {
+        await Sharing.shareAsync(shareTarget, {
           mimeType: 'application/pdf',
           dialogTitle: doc.title,
         });
@@ -181,7 +188,7 @@ export async function shareDocumentPdf(doc, onFallbackAlert) {
       }
     }
   } catch {
-    // Segue para fallback informativo
+    // Segue para callback informativo caso não haja arquivo local/URL compartilhável
   }
 
   if (onFallbackAlert) {

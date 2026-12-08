@@ -332,7 +332,6 @@ export default function PlansScheduleScreen({ navigation }) {
     </View>
   );
 }
-
 const styles = StyleSheet.create({
   root: {
     flex: 1,
