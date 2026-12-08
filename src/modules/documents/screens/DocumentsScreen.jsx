@@ -1,17 +1,21 @@
-import React, { useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   View,
   Text,
+  TextInput,
   TouchableOpacity,
   Image,
   StyleSheet,
   ScrollView,
   Dimensions,
   Platform,
-  Alert,
+  Modal,
+  FlatList,
 } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
+import { getDocumentsList } from '../services/documentService';
 
 const { width } = Dimensions.get('window');
 
@@ -23,50 +27,44 @@ const TABS = [
   { id: 'profile', label: 'Perfil', icon: 'person-outline' },
 ];
 
-const INITIAL_DOCS = [
-  {
-    id: '1',
-    title: 'Alvará Sanitário Municipal',
-    category: 'Licença · Válido até 18/08/2027',
-    status: 'Vigente',
-  },
-  {
-    id: '2',
-    title: 'Manual de Boas Práticas (RDC 216)',
-    category: 'Procedimento · Atualizado em dez/2026',
-    status: 'Vigente',
-  },
-  {
-    id: '3',
-    title: 'Certificado de Controle de Pragas',
-    category: 'Laudo · Revisão em 15 dias',
-    status: 'Atenção',
-  },
+const FILTERS = ['Todos', 'Manuais', 'Inspeções', 'Licenças', 'POPs'];
+
+const ESTABLISHMENTS_MOCK = [
+  { id: '1', name: 'Dev & Code', conformity: 86 },
+  { id: '2', name: 'Cheiro da Terra', conformity: 92 },
 ];
 
 export default function DocumentsScreen({ navigation, route }) {
   const [activeTab, setActiveTab] = useState('documents');
-  const [docs, setDocs] = useState(INITIAL_DOCS);
+  const [selectedEstablishment, setSelectedEstablishment] = useState(
+    route?.params?.establishment || ESTABLISHMENTS_MOCK[0]
+  );
+  const [estModalVisible, setEstModalVisible] = useState(false);
+  const [search, setSearch] = useState('');
+  const [selectedFilter, setSelectedFilter] = useState('Todos');
+  const [documents, setDocuments] = useState(() => getDocumentsList());
 
-  const establishment = route?.params?.establishment || {
-    id: '1',
-    name: 'Dev & Code',
-    conformity: 86,
-  };
+  useFocusEffect(
+    useCallback(() => {
+      setDocuments(getDocumentsList());
+      if (route?.params?.establishment) {
+        setSelectedEstablishment(route.params.establishment);
+      }
+    }, [route?.params?.establishment])
+  );
 
-  function handleAddDocument() {
-    const nextIndex = docs.length + 1;
-    setDocs((prev) => [
-      {
-        id: String(Date.now()),
-        title: `Laudo ou registro #0${nextIndex}`,
-        category: `Documento anexado · ${establishment.name}`,
-        status: 'Vigente',
-      },
-      ...prev,
-    ]);
-    Alert.alert('Documento adicionado', 'Arquivo registrado para a unidade.');
-  }
+  const filteredDocuments = useMemo(() => {
+    return documents.filter((doc) => {
+      const matchesCategory =
+        selectedFilter === 'Todos' || doc.categoryLabel === selectedFilter;
+      const q = search.trim().toLowerCase();
+      const matchesSearch =
+        !q ||
+        doc.title.toLowerCase().includes(q) ||
+        doc.categoryLabel.toLowerCase().includes(q);
+      return matchesCategory && matchesSearch;
+    });
+  }, [documents, selectedFilter, search]);
 
   return (
     <View style={styles.root}>
@@ -76,7 +74,9 @@ export default function DocumentsScreen({ navigation, route }) {
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
       >
+        {/* Cabeçalho escuro */}
         <View style={styles.headerBackground}>
           <Image
             source={require('../../../../assets/Gravura_2.png')}
@@ -91,67 +91,170 @@ export default function DocumentsScreen({ navigation, route }) {
           />
 
           <Text style={styles.title}>Documentos</Text>
-          <Text style={styles.subtitle}>
-            Licenças, laudos e registros · {establishment.name}
-          </Text>
+
+          <TouchableOpacity
+            style={styles.establishmentBox}
+            activeOpacity={0.8}
+            onPress={() => setEstModalVisible(true)}
+          >
+            <View style={styles.estIconBox}>
+              <Ionicons name="storefront-outline" size={20} color="#D4B05E" />
+            </View>
+            <View style={styles.estTextCol}>
+              <Text style={styles.estCaption}>ESTABELECIMENTO</Text>
+              <Text style={styles.estName}>{selectedEstablishment.name}</Text>
+            </View>
+            <Ionicons name="chevron-down" size={20} color="#FAF8F3" />
+          </TouchableOpacity>
         </View>
 
         <View style={styles.body}>
-          <TouchableOpacity
-            style={styles.uploadCard}
-            onPress={handleAddDocument}
-            activeOpacity={0.85}
+          {/* Busca */}
+          <View style={styles.searchInputWrapper}>
+            <Ionicons name="search-outline" size={20} color="#6C7D82" />
+            <TextInput
+              style={styles.searchInput}
+              placeholder="Buscar por nome do documento"
+              placeholderTextColor="#6C7D82"
+              value={search}
+              onChangeText={setSearch}
+            />
+          </View>
+
+          {/* Filtros por categoria */}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.filterRow}
           >
-            <View style={styles.uploadLeft}>
-              <View style={styles.plusBox}>
-                <Ionicons name="add" size={22} color="#D4B05E" />
-              </View>
-              <View>
-                <Text style={styles.uploadTitle}>Adicionar documento</Text>
-                <Text style={styles.uploadSub}>
-                  Vincular laudo, alvará ou POP à unidade
-                </Text>
-              </View>
-            </View>
-            <Ionicons name="arrow-forward" size={20} color="#D4B05E" />
-          </TouchableOpacity>
+            {FILTERS.map((filter) => {
+              const active = selectedFilter === filter;
+              return (
+                <TouchableOpacity
+                  key={filter}
+                  style={[styles.filterChip, active && styles.filterChipActive]}
+                  onPress={() => setSelectedFilter(filter)}
+                  activeOpacity={0.8}
+                >
+                  <Text
+                    style={[
+                      styles.filterChipText,
+                      active && styles.filterChipTextActive,
+                    ]}
+                  >
+                    {filter}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
 
-          <Text style={styles.sectionTitle}>Arquivos da unidade</Text>
+          {/* Cabeçalho da lista */}
+          <View style={styles.listHeader}>
+            <Text style={styles.sectionTitle}>Arquivos recentes</Text>
+            <Text style={styles.countLabel}>
+              {filteredDocuments.length}{' '}
+              {filteredDocuments.length === 1 ? 'arquivo' : 'arquivos'}
+            </Text>
+          </View>
 
-          {docs.map((doc) => (
+          {/* Lista de documentos */}
+          {filteredDocuments.map((doc) => (
             <TouchableOpacity
               key={doc.id}
               style={styles.docCard}
-              activeOpacity={0.8}
-              onPress={() => Alert.alert(doc.title, `${doc.category}\nStatus: ${doc.status}`)}
+              activeOpacity={0.78}
+              onPress={() =>
+                navigation.navigate('DocumentDetails', {
+                  documentId: doc.id,
+                  documentData: doc,
+                  establishment: selectedEstablishment,
+                })
+              }
             >
               <View style={styles.docIconBox}>
-                <Ionicons name="document-text-outline" size={20} color="#1E6B5C" />
+                <Ionicons
+                  name="document-text-outline"
+                  size={20}
+                  color="#1E6B5C"
+                />
               </View>
               <View style={styles.docInfo}>
                 <Text style={styles.docTitle}>{doc.title}</Text>
-                <Text style={styles.docSub}>{doc.category}</Text>
-              </View>
-              <View
-                style={[
-                  styles.badge,
-                  doc.status === 'Atenção' && styles.badgeWarn,
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.badgeText,
-                    doc.status === 'Atenção' && styles.badgeTextWarn,
-                  ]}
-                >
-                  {doc.status}
+                <Text style={styles.docMeta}>
+                  {doc.categoryLabel} · {doc.fileFormat} · {doc.dateLabel}
                 </Text>
               </View>
+              <Ionicons name="chevron-forward" size={18} color="#7A8A8F" />
             </TouchableOpacity>
           ))}
+
+          {/* Botão + Adicionar documento */}
+          <TouchableOpacity
+            style={styles.addButton}
+            activeOpacity={0.85}
+            onPress={() =>
+              navigation.navigate('AddDocument', {
+                establishment: selectedEstablishment,
+              })
+            }
+          >
+            <Ionicons name="add" size={22} color="#FAF8F3" />
+            <Text style={styles.addButtonText}>Adicionar documento</Text>
+          </TouchableOpacity>
         </View>
       </ScrollView>
 
+      {/* Modal de seleção de estabelecimento */}
+      <Modal
+        visible={estModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setEstModalVisible(false)}
+      >
+        <TouchableOpacity
+          style={styles.modalOverlay}
+          activeOpacity={1}
+          onPress={() => setEstModalVisible(false)}
+        >
+          <View style={styles.modalContent}>
+            <Text style={styles.modalTitle}>Selecione o estabelecimento</Text>
+            <FlatList
+              data={ESTABLISHMENTS_MOCK}
+              keyExtractor={(item) => item.id}
+              renderItem={({ item }) => {
+                const isSelected = item.id === selectedEstablishment.id;
+                return (
+                  <TouchableOpacity
+                    style={[
+                      styles.modalOption,
+                      isSelected && styles.modalOptionSelected,
+                    ]}
+                    onPress={() => {
+                      setSelectedEstablishment(item);
+                      setEstModalVisible(false);
+                    }}
+                  >
+                    <Text
+                      style={[
+                        styles.modalOptionText,
+                        isSelected && styles.modalOptionTextSelected,
+                      ]}
+                    >
+                      {item.name}
+                    </Text>
+                    {isSelected && (
+                      <Ionicons name="checkmark" size={20} color="#1E6B5C" />
+                    )}
+                  </TouchableOpacity>
+                );
+              }}
+            />
+          </View>
+        </TouchableOpacity>
+      </Modal>
+
+      {/* Barra inferior */}
       <View style={styles.bottomTabBar}>
         {TABS.map((tab) => {
           const isActive = activeTab === tab.id;
@@ -163,14 +266,20 @@ export default function DocumentsScreen({ navigation, route }) {
                 setActiveTab(tab.id);
                 if (tab.id === 'home') {
                   navigation.navigate('Home', {
-                    selectedEstablishment: establishment,
+                    selectedEstablishment,
                   });
                 } else if (tab.id === 'inspections') {
-                  navigation.navigate('InspectionReport', { establishment });
+                  navigation.navigate('InspectionReport', {
+                    establishment: selectedEstablishment,
+                  });
                 } else if (tab.id === 'plans') {
-                  navigation.navigate('PendingActions', { establishment });
+                  navigation.navigate('PendingActions', {
+                    establishment: selectedEstablishment,
+                  });
                 } else if (tab.id === 'profile') {
-                  navigation.navigate('Profile', { establishment });
+                  navigation.navigate('Profile', {
+                    establishment: selectedEstablishment,
+                  });
                 }
               }}
               activeOpacity={0.7}
@@ -215,7 +324,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#0B343E',
     paddingHorizontal: 22,
     paddingTop: Platform.OS === 'ios' ? 56 : 44,
-    paddingBottom: 56,
+    paddingBottom: 24,
     overflow: 'hidden',
   },
   topGraphic: {
@@ -229,65 +338,113 @@ const styles = StyleSheet.create({
   headerLogo: {
     width: 155,
     height: 44,
-    marginBottom: 16,
+    marginBottom: 14,
   },
   title: {
     fontSize: 30,
     fontWeight: 'bold',
     color: '#FAF8F3',
-    marginBottom: 4,
+    marginBottom: 14,
   },
-  subtitle: {
-    fontSize: 14,
-    color: '#C7D5D9',
+  establishmentBox: {
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.14)',
+    borderRadius: 16,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  estIconBox: {
+    width: 38,
+    height: 38,
+    borderRadius: 10,
+    backgroundColor: 'rgba(212, 176, 94, 0.14)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 12,
+  },
+  estTextCol: {
+    flex: 1,
+  },
+  estCaption: {
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 0.8,
+    color: '#A6BCC2',
+    marginBottom: 2,
+  },
+  estName: {
+    fontSize: 17,
+    fontWeight: 'bold',
+    color: '#FAF8F3',
   },
   body: {
     paddingHorizontal: 22,
-    marginTop: -32,
+    paddingTop: 18,
   },
-  uploadCard: {
-    backgroundColor: '#0B343E',
-    borderRadius: 18,
-    padding: 18,
+  searchInputWrapper: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E0D8',
+    borderRadius: 14,
+    height: 48,
+    paddingHorizontal: 14,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 22,
+    gap: 10,
+    marginBottom: 14,
   },
-  uploadLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
+  searchInput: {
     flex: 1,
+    fontSize: 14,
+    color: '#0B343E',
   },
-  plusBox: {
-    width: 38,
-    height: 38,
-    borderRadius: 11,
-    backgroundColor: 'rgba(212, 176, 94, 0.16)',
-    alignItems: 'center',
-    justifyContent: 'center',
+  filterRow: {
+    gap: 8,
+    paddingBottom: 6,
+    marginBottom: 14,
   },
-  uploadTitle: {
+  filterChip: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E0D8',
+    borderRadius: 20,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+  },
+  filterChipActive: {
+    backgroundColor: '#0B343E',
+    borderColor: '#0B343E',
+  },
+  filterChipText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#0B343E',
+  },
+  filterChipTextActive: {
     color: '#FAF8F3',
-    fontSize: 16,
-    fontWeight: 'bold',
   },
-  uploadSub: {
-    color: '#C7D5D9',
-    fontSize: 12,
-    marginTop: 2,
+  listHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'baseline',
+    marginBottom: 12,
   },
   sectionTitle: {
-    fontSize: 19,
+    fontSize: 20,
     fontWeight: 'bold',
     color: '#0B343E',
-    marginBottom: 12,
+  },
+  countLabel: {
+    fontSize: 13,
+    color: '#6C7D82',
   },
   docCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: 16,
-    padding: 16,
+    padding: 15,
     marginBottom: 12,
     flexDirection: 'row',
     alignItems: 'center',
@@ -295,8 +452,8 @@ const styles = StyleSheet.create({
     borderColor: '#ECECE6',
   },
   docIconBox: {
-    width: 40,
-    height: 40,
+    width: 42,
+    height: 42,
     borderRadius: 12,
     backgroundColor: '#EBF3F0',
     alignItems: 'center',
@@ -308,31 +465,66 @@ const styles = StyleSheet.create({
     paddingRight: 8,
   },
   docTitle: {
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: 'bold',
     color: '#0B343E',
+    marginBottom: 3,
   },
-  docSub: {
+  docMeta: {
     fontSize: 12,
     color: '#6C7D82',
-    marginTop: 2,
   },
-  badge: {
-    backgroundColor: '#E6F4EE',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+  addButton: {
+    marginTop: 8,
+    backgroundColor: '#0B343E',
+    borderRadius: 14,
+    height: 54,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  addButtonText: {
+    color: '#FAF8F3',
+    fontSize: 16,
+    fontWeight: 'bold',
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(11, 52, 62, 0.45)',
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+  },
+  modalContent: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    padding: 20,
+    maxHeight: '55%',
+  },
+  modalTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#0B343E',
+    marginBottom: 14,
+  },
+  modalOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 13,
+    paddingHorizontal: 12,
     borderRadius: 12,
   },
-  badgeWarn: {
-    backgroundColor: '#F3E9D2',
+  modalOptionSelected: {
+    backgroundColor: '#E6F4EE',
   },
-  badgeText: {
-    fontSize: 11,
-    fontWeight: '700',
+  modalOptionText: {
+    fontSize: 15,
+    color: '#0B343E',
+  },
+  modalOptionTextSelected: {
+    fontWeight: 'bold',
     color: '#1E6B5C',
-  },
-  badgeTextWarn: {
-    color: '#7A561E',
   },
   bottomTabBar: {
     flexDirection: 'row',

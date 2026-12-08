@@ -23,6 +23,16 @@ import EditProfileScreen from '../modules/profile/screens/EditProfileScreen';
 import DeveloperScreen from '../modules/profile/screens/DeveloperScreen';
 import RegisterEstablishmentStep1Screen from '../modules/profile/screens/RegisterEstablishmentStep1Screen';
 import RegisterEstablishmentStep2Screen from '../modules/profile/screens/RegisterEstablishmentStep2Screen';
+import AddDocumentScreen from '../modules/documents/screens/AddDocumentScreen';
+import DocumentSavedScreen from '../modules/documents/screens/DocumentSavedScreen';
+import DocumentDetailsScreen from '../modules/documents/screens/DocumentDetailsScreen';
+import DocumentViewerScreen from '../modules/documents/screens/DocumentViewerScreen';
+import InspectionPreparationScreen from '../modules/inspections/screens/InspectionPreparationScreen';
+import InspectionExecutionScreen from '../modules/inspections/screens/InspectionExecutionScreen';
+import InspectionCompletedScreen from '../modules/inspections/screens/InspectionCompletedScreen';
+import InspectionPreparationScreen from '../modules/inspections/screens/InspectionPreparationScreen';
+import InspectionExecutionScreen from '../modules/inspections/screens/InspectionExecutionScreen';
+import InspectionCompletedScreen from '../modules/inspections/screens/InspectionCompletedScreen';
 
 const Stack = createNativeStackNavigator();
 
@@ -40,40 +50,30 @@ export default function Routes() {
         <Stack.Screen name="Home" component={HomeScreen} />
         <Stack.Screen name="Notifications" component={NotificationsScreen} />
         <Stack.Screen name="Establishments" component={EstablishmentsScreen} />
-        <Stack.Screen
-          name="EstablishmentPanel"
-          component={EstablishmentPanelScreen}
-        />
-        <Stack.Screen
-          name="InspectionReport"
-          component={InspectionReportScreen}
-        />
-        <Stack.Screen
-          name="InspectionExecution"
-          component={InspectionExecutionScreen}
-        />
+        <Stack.Screen name="AddDocument" component={AddDocumentScreen} />
+        <Stack.Screen name="DocumentSaved" component={DocumentSavedScreen} />
+        <Stack.Screen name="DocumentDetails" component={DocumentDetailsScreen} />
+        <Stack.Screen name="DocumentViewer" component={DocumentViewerScreen} />
+        <Stack.Screen name="InspectionPreparation" component={InspectionPreparationScreen} />
+        <Stack.Screen name="InspectionPreparation" component={InspectionPreparationScreen} />
+        <Stack.Screen name="InspectionExecution" component={InspectionExecutionScreen}/>
+        <Stack.Screen name="InspectionCompleted" component={InspectionCompletedScreen} />
+        <Stack.Screen name="InspectionExecution" component={InspectionExecutionScreen} />
+        <Stack.Screen name="InspectionCompleted" component={InspectionCompletedScreen} />
+        <Stack.Screen name="EstablishmentPanel" component={EstablishmentPanelScreen} />
+        <Stack.Screen name="InspectionReport" component={InspectionReportScreen} />
+        <Stack.Screen name="InspectionExecution" component={InspectionExecutionScreen} />
         <Stack.Screen name="PendingActions" component={PendingActionsScreen} />
         <Stack.Screen name="Documents" component={DocumentsScreen} />
         <Stack.Screen name="Profile" component={ProfileScreen} />
-        <Stack.Screen
-          name="NotificationPreferences"
-          component={NotificationPreferencesScreen}
-        />
+        <Stack.Screen name="NotificationPreferences" component={NotificationPreferencesScreen} />
         <Stack.Screen name="SecurityAccount" component={SecurityAccountScreen} />
-        <Stack.Screen
-          name="ProfileEstablishments"
-          component={ProfileEstablishmentsScreen}
-        />
+        <Stack.Screen name="ProfileEstablishments" component={ProfileEstablishmentsScreen} />
         <Stack.Screen name="PersonalData" component={PersonalDataScreen} />
         <Stack.Screen name="EditProfile" component={EditProfileScreen} />
         <Stack.Screen name="Developer" component={DeveloperScreen} />
-        <Stack.Screen
-          name="RegisterEstablishmentStep1"
-          component={RegisterEstablishmentStep1Screen}
-        />
-        <Stack.Screen
-          name="RegisterEstablishmentStep2"
-          component={RegisterEstablishmentStep2Screen}
+        <Stack.Screen name="RegisterEstablishmentStep1" component={RegisterEstablishmentStep1Screen} />
+        <Stack.Screen name="RegisterEstablishmentStep2" component={RegisterEstablishmentStep2Screen}
         />
       </Stack.Navigator>
     </NavigationContainer>
