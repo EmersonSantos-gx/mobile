@@ -151,7 +151,9 @@ export default function HomeScreen({ navigation, route }) {
               style={styles.metricCard}
               activeOpacity={0.8}
               onPress={() =>
-                Alert.alert('Inspeções', 'Histórico de inspeções do mês.')
+                navigation.navigate('InspectionReport', {
+                  establishment: currentEstablishment,
+                })
               }
             >
               <Text style={styles.metricNumber}>03</Text>
@@ -177,7 +179,9 @@ export default function HomeScreen({ navigation, route }) {
             style={styles.startButton}
             activeOpacity={0.85}
             onPress={() =>
-              Alert.alert('Nova inspeção', 'Fluxo de inspeção em breve.')
+              navigation.navigate('InspectionPreparation', {
+                establishment: currentEstablishment,
+              })
             }
           >
             <View style={styles.startButtonLeft}>
@@ -194,7 +198,9 @@ export default function HomeScreen({ navigation, route }) {
             <Text style={styles.sectionTitle}>Em andamento</Text>
             <TouchableOpacity
               onPress={() =>
-                Alert.alert('Em andamento', 'Ver todas as inspeções em curso.')
+                navigation.navigate('InspectionPreparation', {
+                  establishment: currentEstablishment,
+                })
               }
             >
               <Text style={styles.seeAllText}>Ver todas</Text>
@@ -205,7 +211,9 @@ export default function HomeScreen({ navigation, route }) {
             style={styles.progressCard}
             activeOpacity={0.8}
             onPress={() =>
-              Alert.alert('Inspeção', 'Retomar Boas práticas de manipulação.')
+              navigation.navigate('InspectionExecution', {
+                establishment: currentEstablishment,
+              })
             }
           >
             <View style={styles.progressCardTop}>
@@ -267,16 +275,23 @@ export default function HomeScreen({ navigation, route }) {
               key={tab.id}
               style={styles.tabItem}
               onPress={() => {
-                if (tab.id === 'plans') {
-                  navigation.navigate('PendingActions', {
+                setActiveTab(tab.id);
+                if (tab.id === 'inspections') {
+                  navigation.navigate('InspectionPreparation', {
+                    establishment: currentEstablishment,
+                  });
+                } else if (tab.id === 'plans') {
+                  navigation.navigate('PlansSchedule', {
+                    establishment: currentEstablishment,
+                  });
+                } else if (tab.id === 'documents') {
+                  navigation.navigate('Documents', {
                     establishment: currentEstablishment,
                   });
                 } else if (tab.id === 'profile') {
                   navigation.navigate('Profile', {
                     establishment: currentEstablishment,
                   });
-                } else {
-                  setActiveTab(tab.id);
                 }
               }}
               activeOpacity={0.7}

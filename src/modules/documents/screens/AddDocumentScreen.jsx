@@ -63,7 +63,7 @@ export default function AddDocumentScreen({ navigation, route }) {
     }
   }
 
-  function handleSaveDocument() {
+  async function handleSaveDocument() {
     if (!title.trim()) {
       Alert.alert('Campo obrigatório', 'Informe o nome do documento.');
       return;

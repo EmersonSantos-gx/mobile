@@ -2,37 +2,49 @@ import React from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 
+// Auth
 import SplashScreen from '../modules/auth/screens/SplashScreen';
 import LoginScreen from '../modules/auth/screens/LoginScreen';
 import RegisterScreen from '../modules/auth/screens/RegisterScreen';
 import RegisterStep2Screen from '../modules/auth/screens/RegisterStep2Screen';
+import RegisterStep3Screen from '../modules/auth/screens/RegisterStep3Screen';
+import ConfirmEmailScreen from '../modules/auth/screens/ConfirmEmailScreen';
+
+// Home
 import HomeScreen from '../modules/home/screens/HomeScreen';
 import NotificationsScreen from '../modules/home/screens/NotificationsScreen';
 import EstablishmentsScreen from '../modules/home/screens/EstablishmentsScreen';
 import EstablishmentPanelScreen from '../modules/home/screens/EstablishmentPanelScreen';
-import InspectionReportScreen from '../modules/inspections/screens/InspectionReportScreen';
+
+// Inspeções
+import InspectionPreparationScreen from '../modules/inspections/screens/InspectionPreparationScreen';
 import InspectionExecutionScreen from '../modules/inspections/screens/InspectionExecutionScreen';
+import InspectionCompletedScreen from '../modules/inspections/screens/InspectionCompletedScreen';
+import InspectionReportScreen from '../modules/inspections/screens/InspectionReportScreen';
+
+// Planos e Consultorias
+import PlansScheduleScreen from '../modules/plans/screens/PlansScheduleScreen';
+import ScheduleConsultationScreen from '../modules/plans/screens/ScheduleConsultationScreen';
+import ConsultationConfirmedScreen from '../modules/plans/screens/ConsultationConfirmedScreen';
 import PendingActionsScreen from '../modules/plans/screens/PendingActionsScreen';
+
+// Documentos
 import DocumentsScreen from '../modules/documents/screens/DocumentsScreen';
-import ProfileScreen from '../modules/profile/screens/ProfileScreen';
-import NotificationPreferencesScreen from '../modules/profile/screens/NotificationPreferencesScreen';
-import SecurityAccountScreen from '../modules/profile/screens/SecurityAccountScreen';
-import ProfileEstablishmentsScreen from '../modules/profile/screens/ProfileEstablishmentsScreen';
-import PersonalDataScreen from '../modules/profile/screens/PersonalDataScreen';
-import EditProfileScreen from '../modules/profile/screens/EditProfileScreen';
-import DeveloperScreen from '../modules/profile/screens/DeveloperScreen';
-import RegisterEstablishmentStep1Screen from '../modules/profile/screens/RegisterEstablishmentStep1Screen';
-import RegisterEstablishmentStep2Screen from '../modules/profile/screens/RegisterEstablishmentStep2Screen';
 import AddDocumentScreen from '../modules/documents/screens/AddDocumentScreen';
 import DocumentSavedScreen from '../modules/documents/screens/DocumentSavedScreen';
 import DocumentDetailsScreen from '../modules/documents/screens/DocumentDetailsScreen';
 import DocumentViewerScreen from '../modules/documents/screens/DocumentViewerScreen';
-import InspectionPreparationScreen from '../modules/inspections/screens/InspectionPreparationScreen';
-import InspectionExecutionScreen from '../modules/inspections/screens/InspectionExecutionScreen';
-import InspectionCompletedScreen from '../modules/inspections/screens/InspectionCompletedScreen';
-import InspectionPreparationScreen from '../modules/inspections/screens/InspectionPreparationScreen';
-import InspectionExecutionScreen from '../modules/inspections/screens/InspectionExecutionScreen';
-import InspectionCompletedScreen from '../modules/inspections/screens/InspectionCompletedScreen';
+
+// Perfil
+import ProfileScreen from '../modules/profile/screens/ProfileScreen';
+import PersonalDataScreen from '../modules/profile/screens/PersonalDataScreen';
+import EditProfileScreen from '../modules/profile/screens/EditProfileScreen';
+import SecurityAccountScreen from '../modules/profile/screens/SecurityAccountScreen';
+import NotificationPreferencesScreen from '../modules/profile/screens/NotificationPreferencesScreen';
+import ProfileEstablishmentsScreen from '../modules/profile/screens/ProfileEstablishmentsScreen';
+import RegisterEstablishmentStep1Screen from '../modules/profile/screens/RegisterEstablishmentStep1Screen';
+import RegisterEstablishmentStep2Screen from '../modules/profile/screens/RegisterEstablishmentStep2Screen';
+import DeveloperScreen from '../modules/profile/screens/DeveloperScreen';
 
 const Stack = createNativeStackNavigator();
 
@@ -43,38 +55,88 @@ export default function Routes() {
         initialRouteName="Splash"
         screenOptions={{ headerShown: false }}
       >
+        {/* Auth */}
         <Stack.Screen name="Splash" component={SplashScreen} />
         <Stack.Screen name="Login" component={LoginScreen} />
         <Stack.Screen name="Register" component={RegisterScreen} />
         <Stack.Screen name="RegisterStep2" component={RegisterStep2Screen} />
+        <Stack.Screen name="RegisterStep3" component={RegisterStep3Screen} />
+        <Stack.Screen name="ConfirmEmail" component={ConfirmEmailScreen} />
+
+        {/* Home */}
         <Stack.Screen name="Home" component={HomeScreen} />
         <Stack.Screen name="Notifications" component={NotificationsScreen} />
         <Stack.Screen name="Establishments" component={EstablishmentsScreen} />
+        <Stack.Screen
+          name="EstablishmentPanel"
+          component={EstablishmentPanelScreen}
+        />
+
+        {/* Inspeções */}
+        <Stack.Screen
+          name="InspectionPreparation"
+          component={InspectionPreparationScreen}
+        />
+        <Stack.Screen
+          name="InspectionExecution"
+          component={InspectionExecutionScreen}
+        />
+        <Stack.Screen
+          name="InspectionCompleted"
+          component={InspectionCompletedScreen}
+        />
+        <Stack.Screen
+          name="InspectionReport"
+          component={InspectionReportScreen}
+        />
+
+        {/* Planos e Consultorias */}
+        <Stack.Screen name="PlansSchedule" component={PlansScheduleScreen} />
+        <Stack.Screen
+          name="ScheduleConsultation"
+          component={ScheduleConsultationScreen}
+        />
+        <Stack.Screen
+          name="ConsultationConfirmed"
+          component={ConsultationConfirmedScreen}
+        />
+        <Stack.Screen name="PendingActions" component={PendingActionsScreen} />
+
+        {/* Documentos */}
+        <Stack.Screen name="Documents" component={DocumentsScreen} />
         <Stack.Screen name="AddDocument" component={AddDocumentScreen} />
         <Stack.Screen name="DocumentSaved" component={DocumentSavedScreen} />
-        <Stack.Screen name="DocumentDetails" component={DocumentDetailsScreen} />
+        <Stack.Screen
+          name="DocumentDetails"
+          component={DocumentDetailsScreen}
+        />
         <Stack.Screen name="DocumentViewer" component={DocumentViewerScreen} />
-        <Stack.Screen name="InspectionPreparation" component={InspectionPreparationScreen} />
-        <Stack.Screen name="InspectionPreparation" component={InspectionPreparationScreen} />
-        <Stack.Screen name="InspectionExecution" component={InspectionExecutionScreen}/>
-        <Stack.Screen name="InspectionCompleted" component={InspectionCompletedScreen} />
-        <Stack.Screen name="InspectionExecution" component={InspectionExecutionScreen} />
-        <Stack.Screen name="InspectionCompleted" component={InspectionCompletedScreen} />
-        <Stack.Screen name="EstablishmentPanel" component={EstablishmentPanelScreen} />
-        <Stack.Screen name="InspectionReport" component={InspectionReportScreen} />
-        <Stack.Screen name="InspectionExecution" component={InspectionExecutionScreen} />
-        <Stack.Screen name="PendingActions" component={PendingActionsScreen} />
-        <Stack.Screen name="Documents" component={DocumentsScreen} />
+
+        {/* Perfil */}
         <Stack.Screen name="Profile" component={ProfileScreen} />
-        <Stack.Screen name="NotificationPreferences" component={NotificationPreferencesScreen} />
-        <Stack.Screen name="SecurityAccount" component={SecurityAccountScreen} />
-        <Stack.Screen name="ProfileEstablishments" component={ProfileEstablishmentsScreen} />
         <Stack.Screen name="PersonalData" component={PersonalDataScreen} />
         <Stack.Screen name="EditProfile" component={EditProfileScreen} />
-        <Stack.Screen name="Developer" component={DeveloperScreen} />
-        <Stack.Screen name="RegisterEstablishmentStep1" component={RegisterEstablishmentStep1Screen} />
-        <Stack.Screen name="RegisterEstablishmentStep2" component={RegisterEstablishmentStep2Screen}
+        <Stack.Screen
+          name="SecurityAccount"
+          component={SecurityAccountScreen}
         />
+        <Stack.Screen
+          name="NotificationPreferences"
+          component={NotificationPreferencesScreen}
+        />
+        <Stack.Screen
+          name="ProfileEstablishments"
+          component={ProfileEstablishmentsScreen}
+        />
+        <Stack.Screen
+          name="RegisterEstablishmentStep1"
+          component={RegisterEstablishmentStep1Screen}
+        />
+        <Stack.Screen
+          name="RegisterEstablishmentStep2"
+          component={RegisterEstablishmentStep2Screen}
+        />
+        <Stack.Screen name="Developer" component={DeveloperScreen} />
       </Stack.Navigator>
     </NavigationContainer>
   );
