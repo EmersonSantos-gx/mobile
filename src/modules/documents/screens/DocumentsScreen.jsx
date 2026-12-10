@@ -16,6 +16,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { getDocumentsList } from '../services/documentService';
+import api from '../../../services/api';
 
 const { width } = Dimensions.get('window');
 
@@ -29,32 +30,56 @@ const TABS = [
 
 const FILTERS = ['Todos', 'Manuais', 'Inspeções', 'Licenças', 'POPs'];
 
-const ESTABLISHMENTS_MOCK = [
-  { id: '1', name: 'Dev & Code', conformity: 86 },
-  { id: '2', name: 'Cheiro da Terra', conformity: 92 },
-];
-
 export default function DocumentsScreen({ navigation, route }) {
   const [activeTab, setActiveTab] = useState('documents');
+  const [establishments, setEstablishments] = useState([]);
   const [selectedEstablishment, setSelectedEstablishment] = useState(
-    route?.params?.establishment || ESTABLISHMENTS_MOCK[0]
+    route?.params?.establishment || null
   );
   const [estModalVisible, setEstModalVisible] = useState(false);
   const [search, setSearch] = useState('');
   const [selectedFilter, setSelectedFilter] = useState('Todos');
   const [documents, setDocuments] = useState(() => getDocumentsList());
 
-  useFocusEffect(
-    useCallback(() => {
-      setDocuments(getDocumentsList());
+  const loadEstablishments = useCallback(async () => {
+    try {
+      const { data } = await api.get('/establishments');
+      const list = Array.isArray(data)
+        ? data.map((item) => ({
+            id: String(item.id),
+            name: item.trade_name || item.name || 'Estabelecimento',
+            conformity: item.conformity_score ?? 0,
+          }))
+        : [];
+      setEstablishments(list);
+
+      setSelectedEstablishment((prev) => {
+        if (route?.params?.establishment) return route.params.establishment;
+        if (prev && list.some((e) => String(e.id) === String(prev.id))) {
+          return prev;
+        }
+        return list[0] || null;
+      });
+    } catch {
       if (route?.params?.establishment) {
         setSelectedEstablishment(route.params.establishment);
       }
-    }, [route?.params?.establishment])
+    }
+  }, [route?.params?.establishment]);
+
+  useFocusEffect(
+    useCallback(() => {
+      setDocuments(getDocumentsList());
+      loadEstablishments();
+    }, [loadEstablishments])
   );
 
   const filteredDocuments = useMemo(() => {
     return documents.filter((doc) => {
+      const matchesEstablishment =
+        !selectedEstablishment?.id ||
+        !doc.establishmentId ||
+        String(doc.establishmentId) === String(selectedEstablishment.id);
       const matchesCategory =
         selectedFilter === 'Todos' || doc.categoryLabel === selectedFilter;
       const q = search.trim().toLowerCase();
@@ -62,9 +87,30 @@ export default function DocumentsScreen({ navigation, route }) {
         !q ||
         doc.title.toLowerCase().includes(q) ||
         doc.categoryLabel.toLowerCase().includes(q);
-      return matchesCategory && matchesSearch;
+      return matchesEstablishment && matchesCategory && matchesSearch;
     });
-  }, [documents, selectedFilter, search]);
+  }, [documents, selectedEstablishment, selectedFilter, search]);
+
+  function handleTabPress(tabId) {
+    setActiveTab(tabId);
+    if (tabId === 'home') {
+      navigation.navigate('Home', {
+        selectedEstablishment,
+      });
+    } else if (tabId === 'inspections') {
+      navigation.navigate('InspectionReport', {
+        establishment: selectedEstablishment,
+      });
+    } else if (tabId === 'plans') {
+      navigation.navigate('PlansSchedule', {
+        establishment: selectedEstablishment,
+      });
+    } else if (tabId === 'profile') {
+      navigation.navigate('Profile', {
+        establishment: selectedEstablishment,
+      });
+    }
+  }
 
   return (
     <View style={styles.root}>
@@ -102,7 +148,9 @@ export default function DocumentsScreen({ navigation, route }) {
             </View>
             <View style={styles.estTextCol}>
               <Text style={styles.estCaption}>ESTABELECIMENTO</Text>
-              <Text style={styles.estName}>{selectedEstablishment.name}</Text>
+              <Text style={styles.estName}>
+                {selectedEstablishment?.name || 'Nenhum estabelecimento selecionado'}
+              </Text>
             </View>
             <Ionicons name="chevron-down" size={20} color="#FAF8F3" />
           </TouchableOpacity>
@@ -159,35 +207,43 @@ export default function DocumentsScreen({ navigation, route }) {
           </View>
 
           {/* Lista de documentos */}
-          {filteredDocuments.map((doc) => (
-            <TouchableOpacity
-              key={doc.id}
-              style={styles.docCard}
-              activeOpacity={0.78}
-              onPress={() =>
-                navigation.navigate('DocumentDetails', {
-                  documentId: doc.id,
-                  documentData: doc,
-                  establishment: selectedEstablishment,
-                })
-              }
-            >
-              <View style={styles.docIconBox}>
-                <Ionicons
-                  name="document-text-outline"
-                  size={20}
-                  color="#1E6B5C"
-                />
-              </View>
-              <View style={styles.docInfo}>
-                <Text style={styles.docTitle}>{doc.title}</Text>
-                <Text style={styles.docMeta}>
-                  {doc.categoryLabel} · {doc.fileFormat} · {doc.dateLabel}
-                </Text>
-              </View>
-              <Ionicons name="chevron-forward" size={18} color="#7A8A8F" />
-            </TouchableOpacity>
-          ))}
+          {filteredDocuments.length === 0 ? (
+            <View style={styles.emptyCard}>
+              <Text style={styles.emptyText}>
+                Nenhum documento encontrado para o filtro selecionado.
+              </Text>
+            </View>
+          ) : (
+            filteredDocuments.map((doc) => (
+              <TouchableOpacity
+                key={doc.id}
+                style={styles.docCard}
+                activeOpacity={0.78}
+                onPress={() =>
+                  navigation.navigate('DocumentDetails', {
+                    documentId: doc.id,
+                    documentData: doc,
+                    establishment: selectedEstablishment,
+                  })
+                }
+              >
+                <View style={styles.docIconBox}>
+                  <Ionicons
+                    name="document-text-outline"
+                    size={20}
+                    color="#1E6B5C"
+                  />
+                </View>
+                <View style={styles.docInfo}>
+                  <Text style={styles.docTitle}>{doc.title}</Text>
+                  <Text style={styles.docMeta}>
+                    {doc.categoryLabel} · {doc.fileFormat} · {doc.dateLabel}
+                  </Text>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color="#7A8A8F" />
+              </TouchableOpacity>
+            ))
+          )}
 
           {/* Botão + Adicionar documento */}
           <TouchableOpacity
@@ -219,37 +275,44 @@ export default function DocumentsScreen({ navigation, route }) {
         >
           <View style={styles.modalContent}>
             <Text style={styles.modalTitle}>Selecione o estabelecimento</Text>
-            <FlatList
-              data={ESTABLISHMENTS_MOCK}
-              keyExtractor={(item) => item.id}
-              renderItem={({ item }) => {
-                const isSelected = item.id === selectedEstablishment.id;
-                return (
-                  <TouchableOpacity
-                    style={[
-                      styles.modalOption,
-                      isSelected && styles.modalOptionSelected,
-                    ]}
-                    onPress={() => {
-                      setSelectedEstablishment(item);
-                      setEstModalVisible(false);
-                    }}
-                  >
-                    <Text
+            {establishments.length === 0 ? (
+              <Text style={styles.emptyText}>
+                Nenhum estabelecimento cadastrado ainda.
+              </Text>
+            ) : (
+              <FlatList
+                data={establishments}
+                keyExtractor={(item) => String(item.id)}
+                renderItem={({ item }) => {
+                  const isSelected =
+                    String(item.id) === String(selectedEstablishment?.id);
+                  return (
+                    <TouchableOpacity
                       style={[
-                        styles.modalOptionText,
-                        isSelected && styles.modalOptionTextSelected,
+                        styles.modalOption,
+                        isSelected && styles.modalOptionSelected,
                       ]}
+                      onPress={() => {
+                        setSelectedEstablishment(item);
+                        setEstModalVisible(false);
+                      }}
                     >
-                      {item.name}
-                    </Text>
-                    {isSelected && (
-                      <Ionicons name="checkmark" size={20} color="#1E6B5C" />
-                    )}
-                  </TouchableOpacity>
-                );
-              }}
-            />
+                      <Text
+                        style={[
+                          styles.modalOptionText,
+                          isSelected && styles.modalOptionTextSelected,
+                        ]}
+                      >
+                        {item.name}
+                      </Text>
+                      {isSelected && (
+                        <Ionicons name="checkmark" size={20} color="#1E6B5C" />
+                      )}
+                    </TouchableOpacity>
+                  );
+                }}
+              />
+            )}
           </View>
         </TouchableOpacity>
       </Modal>
@@ -262,26 +325,7 @@ export default function DocumentsScreen({ navigation, route }) {
             <TouchableOpacity
               key={tab.id}
               style={styles.tabItem}
-              onPress={() => {
-                setActiveTab(tab.id);
-                if (tab.id === 'home') {
-                  navigation.navigate('Home', {
-                    selectedEstablishment,
-                  });
-                } else if (tab.id === 'inspections') {
-                  navigation.navigate('InspectionReport', {
-                    establishment: selectedEstablishment,
-                  });
-                } else if (tab.id === 'plans') {
-                  navigation.navigate('PendingActions', {
-                    establishment: selectedEstablishment,
-                  });
-                } else if (tab.id === 'profile') {
-                  navigation.navigate('Profile', {
-                    establishment: selectedEstablishment,
-                  });
-                }
-              }}
+              onPress={() => handleTabPress(tab.id)}
               activeOpacity={0.7}
             >
               <View
@@ -308,7 +352,6 @@ export default function DocumentsScreen({ navigation, route }) {
     </View>
   );
 }
-
 const styles = StyleSheet.create({
   root: {
     flex: 1,
@@ -440,6 +483,20 @@ const styles = StyleSheet.create({
   countLabel: {
     fontSize: 13,
     color: '#6C7D82',
+  },
+  emptyCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 20,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: '#ECECE6',
+    alignItems: 'center',
+  },
+  emptyText: {
+    fontSize: 14,
+    color: '#6C7D82',
+    textAlign: 'center',
   },
   docCard: {
     backgroundColor: '#FFFFFF',

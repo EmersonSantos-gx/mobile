@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   View,
   Text,
@@ -8,9 +8,12 @@ import {
   ScrollView,
   Dimensions,
   Platform,
+  ActivityIndicator,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect } from '@react-navigation/native';
+import api from '../../../services/api';
 
 const { width } = Dimensions.get('window');
 
@@ -22,27 +25,105 @@ const TABS = [
   { id: 'profile', label: 'Perfil', icon: 'person-outline' },
 ];
 
-const ATTENTION_POINTS = [
-  {
-    id: '1',
-    title: 'Identificação dos alimentos',
-    description: 'Embalagens abertas sem etiqueta de validade.',
-  },
-  {
-    id: '2',
-    title: 'Controle de temperatura',
-    description: 'Faltam registros no turno da tarde.',
-  },
-];
-
 export default function InspectionReportScreen({ navigation, route }) {
   const [activeTab, setActiveTab] = useState('inspections');
+  const [loading, setLoading] = useState(false);
+  const [report, setReport] = useState(route?.params?.report || null);
 
-  const establishment = route?.params?.establishment || {
-    id: '1',
-    name: 'Dev & Code',
-    conformity: 86,
-  };
+  const establishment = route?.params?.establishment || null;
+
+  const loadLatestReport = useCallback(async () => {
+    if (!establishment?.id) {
+      setReport(null);
+      return;
+    }
+
+    try {
+      setLoading(true);
+      const { data } = await api.get('/inspections', {
+        params: { establishment_id: establishment.id },
+      });
+      const list = Array.isArray(data) ? data : [];
+      if (!list.length) {
+        setReport(null);
+        return;
+      }
+
+      const latest = list[0];
+      let details = latest;
+      try {
+        const detailRes = await api.get(`/inspections/${latest.id}`);
+        if (detailRes?.data) {
+          details = detailRes.data;
+        }
+      } catch {
+        // Mantém resumo da listagem caso o detalhe não seja retornado
+      }
+
+      const answers = Array.isArray(details.answers) ? details.answers : [];
+      const attentionPoints = answers
+        .filter((a) => a.status === 'NON_CONFORMING')
+        .map((a, idx) => ({
+          id: String(a.id || idx),
+          title: a.question_snapshot || 'Não conformidade',
+          description: a.observation || 'Item marcado como não conforme na vistoria.',
+        }));
+
+      setReport({
+        id: details.id,
+        dateLabel: details.completed_at || details.started_at || '',
+        sector: details.sector || 'Geral',
+        conformity:
+          details.conformity_score ?? establishment?.conformity ?? 0,
+        conformingCount: details.conforming_count ?? 0,
+        nonConformingCount: details.non_conforming_count ?? 0,
+        notApplicableCount: details.not_applicable_count ?? 0,
+        title: details.template_title || 'Inspeção sanitária',
+        summary:
+          details.summary_notes ||
+          `Total de itens avaliados: ${details.answered_questions ?? 0} de ${
+            details.total_questions ?? 0
+          }.`,
+        attentionPoints,
+      });
+    } catch {
+      setReport(null);
+    } finally {
+      setLoading(false);
+    }
+  }, [establishment?.id, establishment?.conformity]);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadLatestReport();
+    }, [loadLatestReport])
+  );
+
+  function handleTabPress(tabId) {
+    setActiveTab(tabId);
+    if (tabId === 'home') {
+      navigation.navigate('Home', {
+        selectedEstablishment: establishment,
+      });
+    } else if (tabId === 'plans') {
+      navigation.navigate('PlansSchedule', { establishment });
+    } else if (tabId === 'documents') {
+      navigation.navigate('Documents', { establishment });
+    } else if (tabId === 'profile') {
+      navigation.navigate('Profile', { establishment });
+    }
+  }
+
+  const conformityScore =
+    report?.conformity ?? establishment?.conformity ?? 0;
+  const conformingCount = report?.conformingCount ?? 0;
+  const nonConformingCount = report?.nonConformingCount ?? 0;
+  const notApplicableCount = report?.notApplicableCount ?? 0;
+  const attentionPoints = report?.attentionPoints || [];
+
+  const headerSubtitle = [report?.dateLabel, report?.sector]
+    .filter(Boolean)
+    .join(' · ') || 'Histórico da unidade';
 
   return (
     <View style={styles.root}>
@@ -75,14 +156,14 @@ export default function InspectionReportScreen({ navigation, route }) {
             activeOpacity={0.7}
           >
             <Ionicons name="arrow-back" size={18} color="#D4B05E" />
-            <Text style={styles.backText}>Painel · {establishment.name}</Text>
+            <Text style={styles.backText}>
+              {establishment?.name ? `Painel · ${establishment.name}` : 'Voltar'}
+            </Text>
           </TouchableOpacity>
 
           {/* Título e data/setor */}
           <Text style={styles.title}>Relatório da inspeção</Text>
-          <Text style={styles.subtitle}>
-            04 de dezembro de 2026 · Cozinha
-          </Text>
+          <Text style={styles.subtitle}>{headerSubtitle}</Text>
         </View>
 
         {/* Corpo principal */}
@@ -92,54 +173,81 @@ export default function InspectionReportScreen({ navigation, route }) {
             <Text style={styles.summaryLabel}>CONFORMIDADE GERAL</Text>
 
             <View style={styles.percentRow}>
-              <Text style={styles.percentValue}>
-                {establishment.conformity}%
-              </Text>
-              <View style={styles.trendBadge}>
-                <Text style={styles.trendText}>+8 pontos no mês</Text>
-              </View>
+              <Text style={styles.percentValue}>{conformityScore}%</Text>
             </View>
 
             <View style={styles.statsRow}>
               <View style={styles.statItem}>
-                <Text style={[styles.statNumber, styles.statGreen]}>25</Text>
+                <Text style={[styles.statNumber, styles.statGreen]}>
+                  {conformingCount}
+                </Text>
                 <Text style={styles.statLabel}>Conformes</Text>
               </View>
 
               <View style={styles.statItem}>
-                <Text style={[styles.statNumber, styles.statAmber]}>4</Text>
+                <Text style={[styles.statNumber, styles.statAmber]}>
+                  {nonConformingCount}
+                </Text>
                 <Text style={styles.statLabel}>Não conformes</Text>
               </View>
 
               <View style={styles.statItem}>
-                <Text style={[styles.statNumber, styles.statNeutral]}>1</Text>
+                <Text style={[styles.statNumber, styles.statNeutral]}>
+                  {notApplicableCount}
+                </Text>
                 <Text style={styles.statLabel}>Não se aplica</Text>
               </View>
             </View>
           </View>
 
-          {/* Seção: Síntese da vistoria */}
-          <Text style={styles.sectionTitle}>Síntese da vistoria</Text>
-          <View style={styles.infoCard}>
-            <Text style={styles.infoCardTitle}>
-              Boas práticas de manipulação
-            </Text>
-            <Text style={styles.infoCardDescription}>
-              A equipe verificou 30 itens. Quatro exigem correções no preparo e
-              na conservação.
-            </Text>
-          </View>
-
-          {/* Seção: Pontos de atenção */}
-          <Text style={styles.sectionTitle}>Pontos de atenção</Text>
-          {ATTENTION_POINTS.map((point) => (
-            <View key={point.id} style={styles.attentionCard}>
-              <Text style={styles.attentionTitle}>{point.title}</Text>
-              <Text style={styles.attentionDescription}>
-                {point.description}
+          {loading ? (
+            <ActivityIndicator
+              size="small"
+              color="#1E6B5C"
+              style={{ marginVertical: 20 }}
+            />
+          ) : !report ? (
+            <View style={styles.infoCard}>
+              <Text style={styles.infoCardTitle}>
+                Nenhuma inspeção registrada
+              </Text>
+              <Text style={styles.infoCardDescription}>
+                Inicie uma nova inspeção para gerar o relatório e o histórico
+                desta unidade.
               </Text>
             </View>
-          ))}
+          ) : (
+            <>
+              {/* Seção: Síntese da vistoria */}
+              <Text style={styles.sectionTitle}>Síntese da vistoria</Text>
+              <View style={styles.infoCard}>
+                <Text style={styles.infoCardTitle}>{report.title}</Text>
+                <Text style={styles.infoCardDescription}>{report.summary}</Text>
+              </View>
+
+              {/* Seção: Pontos de atenção */}
+              <Text style={styles.sectionTitle}>Pontos de atenção</Text>
+              {attentionPoints.length === 0 ? (
+                <View style={styles.attentionCard}>
+                  <Text style={styles.attentionTitle}>
+                    Nenhum ponto crítico apontado
+                  </Text>
+                  <Text style={styles.attentionDescription}>
+                    Não há itens marcados como não conformes nesta vistoria.
+                  </Text>
+                </View>
+              ) : (
+                attentionPoints.map((point) => (
+                  <View key={point.id} style={styles.attentionCard}>
+                    <Text style={styles.attentionTitle}>{point.title}</Text>
+                    <Text style={styles.attentionDescription}>
+                      {point.description}
+                    </Text>
+                  </View>
+                ))
+              )}
+            </>
+          )}
 
           {/* Botão: Consultar plano de ação */}
           <TouchableOpacity
@@ -165,16 +273,7 @@ export default function InspectionReportScreen({ navigation, route }) {
             <TouchableOpacity
               key={tab.id}
               style={styles.tabItem}
-              onPress={() => {
-                setActiveTab(tab.id);
-                if (tab.id === 'home') {
-                  navigation.navigate('Home', {
-                    selectedEstablishment: establishment,
-                  });
-                } else if (tab.id === 'plans') {
-                  navigation.navigate('PendingActions', { establishment });
-                }
-              }}
+              onPress={() => handleTabPress(tab.id)}
               activeOpacity={0.7}
             >
               <View
@@ -201,7 +300,6 @@ export default function InspectionReportScreen({ navigation, route }) {
     </View>
   );
 }
-
 const styles = StyleSheet.create({
   root: {
     flex: 1,
@@ -290,17 +388,6 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     color: '#0B343E',
     lineHeight: 48,
-  },
-  trendBadge: {
-    backgroundColor: '#E6F4EE',
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: 20,
-  },
-  trendText: {
-    fontSize: 13,
-    fontWeight: 'bold',
-    color: '#1E6B5C',
   },
   statsRow: {
     flexDirection: 'row',

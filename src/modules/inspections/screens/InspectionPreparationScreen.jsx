@@ -24,203 +24,11 @@ const TABS = [
   { id: 'profile', label: 'Perfil', icon: 'person-outline' },
 ];
 
-const FALLBACK_TEMPLATE = {
-  id: 'tpl-1',
-  title: 'Boas práticas de cozinha',
-  sections: [
-    {
-      id: 'sec-1',
-      title: 'Recebimento',
-      questions: [
-        {
-          id: 'q-1',
-          question_text: 'As entregas são conferidas antes de serem aceitas?',
-          requires_media_on_nc: 1,
-        },
-        {
-          id: 'q-2',
-          question_text:
-            'A temperatura dos alimentos refrigerados é verificada no recebimento?',
-          requires_media_on_nc: 1,
-        },
-        {
-          id: 'q-3',
-          question_text:
-            'As embalagens estão íntegras, limpas e dentro do prazo de validade?',
-          requires_media_on_nc: 0,
-        },
-        {
-          id: 'q-4',
-          question_text:
-            'Os fornecedores possuem registro e cadastro sanitário atualizado?',
-          requires_media_on_nc: 0,
-        },
-      ],
-    },
-    {
-      id: 'sec-2',
-      title: 'Armazenamento',
-      questions: [
-        {
-          id: 'q-5',
-          question_text:
-            'Alimentos fracionados possuem etiqueta com data de abertura e validade?',
-          requires_media_on_nc: 1,
-        },
-        {
-          id: 'q-6',
-          question_text:
-            'Produtos ficam afastados do piso e das paredes sobre estrados ou prateleiras?',
-          requires_media_on_nc: 0,
-        },
-        {
-          id: 'q-7',
-          question_text:
-            'As câmaras frias e geladeiras operam na faixa segura de temperatura?',
-          requires_media_on_nc: 1,
-        },
-        {
-          id: 'q-8',
-          question_text:
-            'Produtos de limpeza são armazenados separados dos gêneros alimentícios?',
-          requires_media_on_nc: 1,
-        },
-      ],
-    },
-    {
-      id: 'sec-3',
-      title: 'Manipulação e preparo',
-      questions: [
-        {
-          id: 'q-9',
-          question_text:
-            'Há separação física ou temporal entre alimentos crus e prontos para consumo?',
-          requires_media_on_nc: 1,
-        },
-        {
-          id: 'q-10',
-          question_text:
-            'O descongelamento ocorre sob refrigeração controlada ou micro-ondas?',
-          requires_media_on_nc: 0,
-        },
-        {
-          id: 'q-11',
-          question_text:
-            'A cocção atinge temperatura mínima segura no centro geométrico?',
-          requires_media_on_nc: 0,
-        },
-        {
-          id: 'q-12',
-          question_text:
-            'Utensílios e tábuas são higienizados entre diferentes grupos de alimentos?',
-          requires_media_on_nc: 0,
-        },
-      ],
-    },
-    {
-      id: 'sec-4',
-      title: 'Higienização e água',
-      questions: [
-        {
-          id: 'q-13',
-          question_text:
-            'Os lavatórios de mãos possuem sabonete líquido antisséptico e papel toalha?',
-          requires_media_on_nc: 1,
-        },
-        {
-          id: 'q-14',
-          question_text:
-            'Os produtos saneantes possuem registro na ANVISA e diluição correta?',
-          requires_media_on_nc: 0,
-        },
-        {
-          id: 'q-15',
-          question_text:
-            'O reservatório de água encontra-se tampado, íntegro e limpo semestralmente?',
-          requires_media_on_nc: 0,
-        },
-        {
-          id: 'q-16',
-          question_text:
-            'Pisos, paredes, ralos e coifas apresentam bom estado de conservação e limpeza?',
-          requires_media_on_nc: 1,
-        },
-      ],
-    },
-    {
-      id: 'sec-5',
-      title: 'Resíduos e pragas',
-      questions: [
-        {
-          id: 'q-17',
-          question_text:
-            'As lixeiras possuem tampa acionada sem contato manual e saco plástico?',
-          requires_media_on_nc: 1,
-        },
-        {
-          id: 'q-18',
-          question_text:
-            'O lixo é retirado frequentemente para área externa isolada?',
-          requires_media_on_nc: 0,
-        },
-        {
-          id: 'q-19',
-          question_text:
-            'Portas e janelas possuem telas milimetradas ou barreiras contra vetores?',
-          requires_media_on_nc: 1,
-        },
-        {
-          id: 'q-20',
-          question_text:
-            'Existe comprovante vigente de controle integrado de pragas?',
-          requires_media_on_nc: 0,
-        },
-      ],
-    },
-    {
-      id: 'sec-6',
-      title: 'Equipe e registros',
-      questions: [
-        {
-          id: 'q-21',
-          question_text:
-            'Manipuladores utilizam uniformes limpos, touca e calçados fechados?',
-          requires_media_on_nc: 1,
-        },
-        {
-          id: 'q-22',
-          question_text:
-            'Manipuladores mantêm unhas curtas, sem adornos e sem ferimentos expostos?',
-          requires_media_on_nc: 0,
-        },
-        {
-          id: 'q-23',
-          question_text:
-            'Atestados de Saúde Ocupacional (ASO) da equipe estão atualizados?',
-          requires_media_on_nc: 0,
-        },
-        {
-          id: 'q-24',
-          question_text:
-            'Planilhas de controle de temperatura e higienização são preenchidas diariamente?',
-          requires_media_on_nc: 1,
-        },
-      ],
-    },
-  ],
-};
-
 export default function InspectionPreparationScreen({ navigation, route }) {
   const [activeTab, setActiveTab] = useState('inspections');
-  const establishment = route?.params?.establishment || {
-    id: '1',
-    name: 'Dev & Code',
-    conformity: 86,
-  };
+  const establishment = route?.params?.establishment || null;
 
-  const [template, setTemplate] = useState(
-    route?.params?.template || FALLBACK_TEMPLATE
-  );
+  const [template, setTemplate] = useState(route?.params?.template || null);
   const [loading, setLoading] = useState(false);
   const [starting, setStarting] = useState(false);
 
@@ -232,7 +40,10 @@ export default function InspectionPreparationScreen({ navigation, route }) {
       try {
         setLoading(true);
         const templates = await inspectionApiService.getActiveTemplates();
-        if (!active || !Array.isArray(templates) || !templates.length) return;
+        if (!active || !Array.isArray(templates) || !templates.length) {
+          if (active) setTemplate(null);
+          return;
+        }
 
         const chosen =
           templates.find(
@@ -240,11 +51,11 @@ export default function InspectionPreparationScreen({ navigation, route }) {
           ) || templates[0];
 
         const full = await inspectionApiService.getTemplateFull(chosen.id);
-        if (active && full?.sections?.length) {
-          setTemplate(full);
+        if (active) {
+          setTemplate(full || null);
         }
       } catch {
-        // Mantém FALLBACK_TEMPLATE caso a API esteja offline
+        if (active) setTemplate(null);
       } finally {
         if (active) setLoading(false);
       }
@@ -263,21 +74,19 @@ export default function InspectionPreparationScreen({ navigation, route }) {
   );
 
   async function handleStartInspection() {
+    if (!template || !sections.length) return;
+
     try {
       setStarting(true);
       let inspectionId = null;
 
-      if (establishment?.id && typeof template.id === 'number') {
-        try {
-          const created = await inspectionApiService.startInspection({
-            establishment_id: establishment.id,
-            template_id: template.id,
-            sector: 'Geral',
-          });
-          inspectionId = created?.id || null;
-        } catch {
-          // Segue em modo local se a API não responder
-        }
+      if (establishment?.id && template?.id) {
+        const created = await inspectionApiService.startInspection({
+          establishment_id: establishment.id,
+          template_id: template.id,
+          sector: 'Geral',
+        });
+        inspectionId = created?.id || null;
       }
 
       navigation.navigate('InspectionExecution', {
@@ -285,8 +94,31 @@ export default function InspectionPreparationScreen({ navigation, route }) {
         template,
         inspectionId,
       });
+    } catch {
+      navigation.navigate('InspectionExecution', {
+        establishment,
+        template,
+        inspectionId: null,
+      });
     } finally {
       setStarting(false);
+    }
+  }
+
+  function handleTabPress(tabId) {
+    setActiveTab(tabId);
+    if (tabId === 'home') {
+      navigation.navigate('Home', {
+        selectedEstablishment: establishment,
+      });
+    } else if (tabId === 'inspections') {
+      navigation.navigate('InspectionReport', { establishment });
+    } else if (tabId === 'plans') {
+      navigation.navigate('PlansSchedule', { establishment });
+    } else if (tabId === 'documents') {
+      navigation.navigate('Documents', { establishment });
+    } else if (tabId === 'profile') {
+      navigation.navigate('Profile', { establishment });
     }
   }
 
@@ -325,7 +157,9 @@ export default function InspectionPreparationScreen({ navigation, route }) {
           </View>
 
           <Text style={styles.kicker}>NOVA INSPEÇÃO</Text>
-          <Text style={styles.title}>{establishment.name}</Text>
+          <Text style={styles.title}>
+            {establishment?.name || 'Estabelecimento'}
+          </Text>
           <Text style={styles.subtitle}>Preparação da visita</Text>
         </View>
 
@@ -333,7 +167,9 @@ export default function InspectionPreparationScreen({ navigation, route }) {
           {/* Card Checklist da unidade */}
           <View style={styles.summaryCard}>
             <Text style={styles.summaryKicker}>CHECKLIST DA UNIDADE</Text>
-            <Text style={styles.checklistTitle}>{template.title}</Text>
+            <Text style={styles.checklistTitle}>
+              {template?.title || 'Nenhum modelo carregado'}
+            </Text>
 
             <View style={styles.summaryDivider} />
 
@@ -352,6 +188,12 @@ export default function InspectionPreparationScreen({ navigation, route }) {
               color="#1E6B5C"
               style={{ marginVertical: 20 }}
             />
+          ) : sections.length === 0 ? (
+            <View style={styles.emptyCard}>
+              <Text style={styles.emptyText}>
+                Nenhum modelo de checklist ativo disponível no momento.
+              </Text>
+            </View>
           ) : (
             <View style={styles.blocksCard}>
               {sections.map((sec, idx) => {
@@ -391,10 +233,13 @@ export default function InspectionPreparationScreen({ navigation, route }) {
 
           {/* Botão Iniciar inspeção */}
           <TouchableOpacity
-            style={styles.startButton}
+            style={[
+              styles.startButton,
+              (!template || sections.length === 0) && styles.startButtonDisabled,
+            ]}
             activeOpacity={0.85}
             onPress={handleStartInspection}
-            disabled={starting}
+            disabled={starting || !template || sections.length === 0}
           >
             <Text style={styles.startButtonText}>
               {starting ? 'Iniciando...' : 'Iniciar inspeção'}
@@ -412,22 +257,7 @@ export default function InspectionPreparationScreen({ navigation, route }) {
             <TouchableOpacity
               key={tab.id}
               style={styles.tabItem}
-              onPress={() => {
-                setActiveTab(tab.id);
-                if (tab.id === 'home') {
-                  navigation.navigate('Home', {
-                    selectedEstablishment: establishment,
-                  });
-                } else if (tab.id === 'inspections') {
-                  navigation.navigate('InspectionReport', { establishment });
-                } else if (tab.id === 'plans') {
-                  navigation.navigate('PendingActions', { establishment });
-                } else if (tab.id === 'documents') {
-                  navigation.navigate('Documents', { establishment });
-                } else if (tab.id === 'profile') {
-                  navigation.navigate('Profile', { establishment });
-                }
-              }}
+              onPress={() => handleTabPress(tab.id)}
               activeOpacity={0.7}
             >
               <View
@@ -454,7 +284,6 @@ export default function InspectionPreparationScreen({ navigation, route }) {
     </View>
   );
 }
-
 const styles = StyleSheet.create({
   root: {
     flex: 1,
@@ -571,6 +400,20 @@ const styles = StyleSheet.create({
     fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
     marginBottom: 12,
   },
+  emptyCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    padding: 20,
+    borderWidth: 1,
+    borderColor: '#ECECE6',
+    marginBottom: 16,
+    alignItems: 'center',
+  },
+  emptyText: {
+    fontSize: 14,
+    color: '#6C7D82',
+    textAlign: 'center',
+  },
   blocksCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: 18,
@@ -645,6 +488,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+  },
+  startButtonDisabled: {
+    opacity: 0.5,
   },
   startButtonText: {
     fontSize: 17,

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -9,9 +9,12 @@ import {
   Dimensions,
   Platform,
   Alert,
+  ActivityIndicator,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect } from '@react-navigation/native';
+import { plansService } from '../../plans/services/plansService';
 
 const { width } = Dimensions.get('window');
 
@@ -23,56 +26,131 @@ const TABS = [
   { id: 'profile', label: 'Perfil', icon: 'person-outline' },
 ];
 
-const TODAY_ACTIONS = [
-  {
-    id: '1',
-    title: 'Etiquetar embalagens abertas',
-    subtitle: 'Estoque · Responsável pelo turno',
-    urgent: true,
-  },
-  {
-    id: '2',
-    title: 'Completar registro de temperatura',
-    subtitle: 'Cozinha · Líder de produção',
-    urgent: true,
-  },
-];
+function getTodayYMD() {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
 
-const UPCOMING_ACTIONS = [
-  {
-    id: '3',
-    title: 'Revisar planilha de higienização',
-    subtitle: '07 dez · Cozinha',
-    urgent: false,
-  },
-  {
-    id: '4',
-    title: 'Conferir validade dos insumos',
-    subtitle: '08 dez · Estoque',
-    urgent: false,
-  },
-  {
-    id: '5',
-    title: 'Orientar a equipe de preparo',
-    subtitle: '09 dez · Cozinha',
-    urgent: false,
-  },
-];
+function formatDueShort(dueDate) {
+  if (!dueDate) return 'Sem prazo';
+  const raw = String(dueDate).slice(0, 10);
+  const parts = raw.split('-');
+  if (parts.length !== 3) return raw;
+  const meses = [
+    'jan', 'fev', 'mar', 'abr', 'mai', 'jun',
+    'jul', 'ago', 'set', 'out', 'nov', 'dez',
+  ];
+  const mesIdx = Number(parts[1]) - 1;
+  return `${parts[2]} ${meses[mesIdx] || parts[1]}`;
+}
 
 export default function PendingActionsScreen({ navigation, route }) {
   const [activeTab, setActiveTab] = useState('plans');
+  const [actions, setActions] = useState([]);
+  const [loading, setLoading] = useState(true);
 
-  const establishment = route?.params?.establishment || {
-    id: '1',
-    name: 'Dev & Code',
-    conformity: 86,
-  };
+  const establishment = route?.params?.establishment || null;
 
-  const totalPending = TODAY_ACTIONS.length + UPCOMING_ACTIONS.length;
+  const loadPendingActions = useCallback(async () => {
+    try {
+      setLoading(true);
+      const params = {};
+      if (establishment?.id) {
+        params.establishment_id = establishment.id;
+      }
+      const list = await plansService.listPendingActions(params);
+      const openOnly = (Array.isArray(list) ? list : []).filter(
+        (item) => item.status !== 'RESOLVED'
+      );
+      setActions(openOnly);
+    } catch {
+      setActions([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [establishment?.id]);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadPendingActions();
+    }, [loadPendingActions])
+  );
+
+  const todayYMD = useMemo(() => getTodayYMD(), []);
+
+  const { todayActions, upcomingActions } = useMemo(() => {
+    const hojeLista = [];
+    const proximasLista = [];
+
+    actions.forEach((item) => {
+      const due = String(item.due_date || item.dueDate || '').slice(0, 10);
+      if (due && due <= todayYMD) {
+        hojeLista.push(item);
+      } else {
+        proximasLista.push(item);
+      }
+    });
+
+    return { todayActions: hojeLista, upcomingActions: proximasLista };
+  }, [actions, todayYMD]);
+
+  async function handleMarkResolved(action) {
+    try {
+      if (plansService.updatePlanStatus) {
+        await plansService.updatePlanStatus(action.id, 'RESOLVED');
+      }
+      setActions((prev) => prev.filter((item) => item.id !== action.id));
+    } catch {
+      Alert.alert(
+        'Atenção',
+        'Não foi possível atualizar o status no momento. Tente novamente quando a conexão estiver ativa.'
+      );
+    }
+  }
 
   function handleOpenAction(action) {
-    Alert.alert(action.title, `${action.subtitle}\n\nDetalhes da ação em breve.`);
+    const setor = action.sector ? `Setor: ${action.sector}` : '';
+    const resp = action.responsible ? `Responsável: ${action.responsible}` : '';
+    const prazo = action.due_date || action.dueDate
+      ? `Prazo: ${formatDueShort(action.due_date || action.dueDate)}`
+      : '';
+    const detalhes = [setor, resp, prazo].filter(Boolean).join('\n');
+
+    Alert.alert(
+      action.title || 'Pendência',
+      detalhes || action.description || 'Sem detalhes adicionais.',
+      [
+        { text: 'Fechar', style: 'cancel' },
+        {
+          text: 'Marcar como resolvida',
+          onPress: () => handleMarkResolved(action),
+        },
+      ]
+    );
   }
+
+  function handleTabPress(tabId) {
+    setActiveTab(tabId);
+    if (tabId === 'home') {
+      navigation.navigate('Home', { selectedEstablishment: establishment });
+    } else if (tabId === 'inspections') {
+      navigation.navigate('InspectionReport', { establishment });
+    } else if (tabId === 'plans') {
+      navigation.navigate('PlansSchedule', { establishment });
+    } else if (tabId === 'documents') {
+      navigation.navigate('Documents', { establishment });
+    } else if (tabId === 'profile') {
+      navigation.navigate('Profile', { establishment });
+    }
+  }
+
+  const totalPending = actions.length;
+  const headerSubtitle = establishment?.name
+    ? `Plano de ação · ${establishment.name}`
+    : 'Plano de ação · Pendências abertas';
 
   return (
     <View style={styles.root}>
@@ -105,66 +183,130 @@ export default function PendingActionsScreen({ navigation, route }) {
             activeOpacity={0.7}
           >
             <Ionicons name="arrow-back" size={18} color="#D4B05E" />
-            <Text style={styles.backText}>Painel · {establishment.name}</Text>
+            <Text style={styles.backText}>
+              {establishment?.name ? `Painel · ${establishment.name}` : 'Voltar'}
+            </Text>
           </TouchableOpacity>
 
           {/* Título e subtítulo */}
           <Text style={styles.title}>Ações pendentes</Text>
-          <Text style={styles.subtitle}>
-            Plano de ação · Cozinha e estoque
-          </Text>
+          <Text style={styles.subtitle}>{headerSubtitle}</Text>
         </View>
 
         {/* Corpo principal */}
         <View style={styles.body}>
           {/* Cartão resumo (sobreposto ao cabeçalho) */}
           <View style={styles.summaryCard}>
-            <Text style={styles.summaryCount}>{totalPending} pendências</Text>
+            <Text style={styles.summaryCount}>
+              {totalPending} {totalPending === 1 ? 'pendência' : 'pendências'}
+            </Text>
 
             <View style={styles.dueTodayBadge}>
               <Text style={styles.dueTodayText}>
-                {TODAY_ACTIONS.length} vencem hoje
+                {todayActions.length}{' '}
+                {todayActions.length === 1 ? 'vence hoje' : 'vencem hoje'}
               </Text>
             </View>
           </View>
 
-          {/* Seção: Hoje · 5 dez */}
-          <Text style={styles.sectionTitle}>Hoje · 5 dez</Text>
-          {TODAY_ACTIONS.map((item) => (
-            <TouchableOpacity
-              key={item.id}
-              style={styles.actionCard}
-              activeOpacity={0.8}
-              onPress={() => handleOpenAction(item)}
-            >
-              <View style={[styles.accentBar, styles.accentBarUrgent]} />
-              <View style={styles.actionContent}>
-                <Text style={styles.actionTitle}>{item.title}</Text>
-                <Text style={styles.actionSubtitle}>{item.subtitle}</Text>
-              </View>
-              <Ionicons name="chevron-forward" size={20} color="#4F6066" />
-            </TouchableOpacity>
-          ))}
+          {loading ? (
+            <ActivityIndicator
+              size="small"
+              color="#1E6B5C"
+              style={{ marginVertical: 24 }}
+            />
+          ) : totalPending === 0 ? (
+            <View style={styles.emptyCard}>
+              <Ionicons
+                name="checkmark-circle-outline"
+                size={28}
+                color="#1E6B5C"
+              />
+              <Text style={styles.emptyTitle}>Nenhuma ação pendente</Text>
+              <Text style={styles.emptyDesc}>
+                As pendências geradas nas inspeções ou cadastradas no sistema
+                aparecerão aqui.
+              </Text>
+            </View>
+          ) : (
+            <>
+              {/* Seção: Vencem hoje / em aberto */}
+              {todayActions.length > 0 && (
+                <>
+                  <Text style={styles.sectionTitle}>Vencem hoje</Text>
+                  {todayActions.map((item) => {
+                    const meta = [
+                      item.sector,
+                      item.responsible ? `Resp. ${item.responsible}` : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ');
 
-          {/* Seção: Próximos prazos */}
-          <Text style={[styles.sectionTitle, styles.sectionTitleSpaced]}>
-            Próximos prazos
-          </Text>
-          {UPCOMING_ACTIONS.map((item) => (
-            <TouchableOpacity
-              key={item.id}
-              style={styles.actionCard}
-              activeOpacity={0.8}
-              onPress={() => handleOpenAction(item)}
-            >
-              <View style={[styles.accentBar, styles.accentBarUpcoming]} />
-              <View style={styles.actionContent}>
-                <Text style={styles.actionTitle}>{item.title}</Text>
-                <Text style={styles.actionSubtitle}>{item.subtitle}</Text>
-              </View>
-              <Ionicons name="chevron-forward" size={20} color="#4F6066" />
-            </TouchableOpacity>
-          ))}
+                    return (
+                      <TouchableOpacity
+                        key={item.id}
+                        style={styles.actionCard}
+                        activeOpacity={0.8}
+                        onPress={() => handleOpenAction(item)}
+                      >
+                        <View style={[styles.accentBar, styles.accentBarUrgent]} />
+                        <View style={styles.actionContent}>
+                          <Text style={styles.actionTitle}>{item.title}</Text>
+                          <Text style={styles.actionSubtitle}>
+                            {meta || 'Ação corretiva'}
+                          </Text>
+                        </View>
+                        <Ionicons
+                          name="chevron-forward"
+                          size={20}
+                          color="#4F6066"
+                        />
+                      </TouchableOpacity>
+                    );
+                  })}
+                </>
+              )}
+
+              {/* Seção: Próximos prazos */}
+              {upcomingActions.length > 0 && (
+                <>
+                  <Text style={[styles.sectionTitle, styles.sectionTitleSpaced]}>
+                    Próximos prazos
+                  </Text>
+                  {upcomingActions.map((item) => {
+                    const dueLabel = formatDueShort(
+                      item.due_date || item.dueDate
+                    );
+                    const meta = [dueLabel, item.sector]
+                      .filter(Boolean)
+                      .join(' · ');
+
+                    return (
+                      <TouchableOpacity
+                        key={item.id}
+                        style={styles.actionCard}
+                        activeOpacity={0.8}
+                        onPress={() => handleOpenAction(item)}
+                      >
+                        <View
+                          style={[styles.accentBar, styles.accentBarUpcoming]}
+                        />
+                        <View style={styles.actionContent}>
+                          <Text style={styles.actionTitle}>{item.title}</Text>
+                          <Text style={styles.actionSubtitle}>{meta}</Text>
+                        </View>
+                        <Ionicons
+                          name="chevron-forward"
+                          size={20}
+                          color="#4F6066"
+                        />
+                      </TouchableOpacity>
+                    );
+                  })}
+                </>
+              )}
+            </>
+          )}
         </View>
       </ScrollView>
 
@@ -176,14 +318,7 @@ export default function PendingActionsScreen({ navigation, route }) {
             <TouchableOpacity
               key={tab.id}
               style={styles.tabItem}
-              onPress={() => {
-                setActiveTab(tab.id);
-                if (tab.id === 'home') {
-                  navigation.navigate('Home', {
-                    selectedEstablishment: establishment,
-                  });
-                }
-              }}
+              onPress={() => handleTabPress(tab.id)}
               activeOpacity={0.7}
             >
               <View
@@ -210,7 +345,6 @@ export default function PendingActionsScreen({ navigation, route }) {
     </View>
   );
 }
-
 const styles = StyleSheet.create({
   root: {
     flex: 1,
@@ -300,6 +434,26 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: 'bold',
     color: '#7A561E',
+  },
+  emptyCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    padding: 24,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#ECECE6',
+    gap: 8,
+  },
+  emptyTitle: {
+    fontSize: 17,
+    fontWeight: 'bold',
+    color: '#0B343E',
+  },
+  emptyDesc: {
+    fontSize: 13,
+    color: '#5E6E73',
+    textAlign: 'center',
+    lineHeight: 19,
   },
   sectionTitle: {
     fontSize: 20,
