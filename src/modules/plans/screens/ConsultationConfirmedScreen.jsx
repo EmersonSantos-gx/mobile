@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
+import BottomTabBar from '../../../shared/components/BottomTabBar';
 
 const C = {
   header: '#0B343E',
@@ -32,6 +33,7 @@ function formatDateBR(dateStr) {
 
 export default function ConsultationConfirmedScreen({ navigation, route }) {
   const consultation = route.params?.consultation || {
+    establishmentId: '1',
     establishmentName: 'Dev & Code',
     title: 'Visita técnica mensal',
     date: '2026-12-08',
@@ -46,6 +48,12 @@ export default function ConsultationConfirmedScreen({ navigation, route }) {
     reminder: '1 hora antes',
   };
 
+  const establishment = route?.params?.establishment || {
+    id: consultation.establishmentId || '1',
+    name: consultation.establishmentName || 'Dev & Code',
+    conformity: 86,
+  };
+
   const isOnline = consultation.modality === 'ONLINE';
 
   async function handleOpenLink() {
@@ -55,7 +63,10 @@ export default function ConsultationConfirmedScreen({ navigation, route }) {
       if (supported) {
         await Linking.openURL(consultation.meetingLink);
       } else {
-        Alert.alert('Link inválido', 'Não foi possível abrir o link da reunião.');
+        Alert.alert(
+          'Link inválido',
+          'Não foi possível abrir o link da reunião.'
+        );
       }
     } catch {
       Alert.alert('Erro', 'Não foi possível abrir o link da videoconferência.');
@@ -70,7 +81,10 @@ export default function ConsultationConfirmedScreen({ navigation, route }) {
       <View style={styles.header}>
         <TouchableOpacity
           style={styles.backBtn}
-          onPress={() => navigation.navigate('PlansSchedule')}
+          onPress={() =>
+            navigation.navigate('PlansSchedule', { establishment })
+          }
+          activeOpacity={0.75}
         >
           <Ionicons name="close" size={22} color="#FFFFFF" />
         </TouchableOpacity>
@@ -78,6 +92,7 @@ export default function ConsultationConfirmedScreen({ navigation, route }) {
       </View>
 
       <ScrollView
+        style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
@@ -160,14 +175,20 @@ export default function ConsultationConfirmedScreen({ navigation, route }) {
               <Ionicons name="clipboard-outline" size={18} color={C.green} />
               <View style={styles.infoTextWrap}>
                 <Text style={styles.infoLabel}>Checklist vinculado</Text>
-                <Text style={styles.infoValue}>{consultation.checklistName}</Text>
+                <Text style={styles.infoValue}>
+                  {consultation.checklistName}
+                </Text>
               </View>
             </View>
           )}
 
           {Boolean(consultation.objective) && (
             <View style={styles.infoRow}>
-              <Ionicons name="document-text-outline" size={18} color={C.green} />
+              <Ionicons
+                name="document-text-outline"
+                size={18}
+                color={C.green}
+              />
               <View style={styles.infoTextWrap}>
                 <Text style={styles.infoLabel}>Objetivo</Text>
                 <Text style={styles.infoValue}>{consultation.objective}</Text>
@@ -177,7 +198,11 @@ export default function ConsultationConfirmedScreen({ navigation, route }) {
 
           {Boolean(consultation.reminder) && (
             <View style={[styles.infoRow, { marginBottom: 0 }]}>
-              <Ionicons name="notifications-outline" size={18} color={C.green} />
+              <Ionicons
+                name="notifications-outline"
+                size={18}
+                color={C.green}
+              />
               <View style={styles.infoTextWrap}>
                 <Text style={styles.infoLabel}>Lembrete</Text>
                 <Text style={styles.infoValue}>{consultation.reminder}</Text>
@@ -189,7 +214,10 @@ export default function ConsultationConfirmedScreen({ navigation, route }) {
         {/* Botões de ação */}
         <TouchableOpacity
           style={styles.primaryBtn}
-          onPress={() => navigation.navigate('PlansSchedule')}
+          activeOpacity={0.85}
+          onPress={() =>
+            navigation.navigate('PlansSchedule', { establishment })
+          }
         >
           <Ionicons name="calendar-outline" size={20} color="#FFFFFF" />
           <Text style={styles.primaryBtnText}>Ver na agenda</Text>
@@ -197,27 +225,42 @@ export default function ConsultationConfirmedScreen({ navigation, route }) {
 
         <TouchableOpacity
           style={styles.secondaryBtn}
+          activeOpacity={0.85}
           onPress={() =>
             navigation.navigate('InspectionPreparation', {
+              establishment,
               establishmentName: consultation.establishmentName,
               checklistName: consultation.checklistName,
             })
           }
         >
           <Ionicons name="clipboard-outline" size={20} color={C.green} />
-          <Text style={styles.secondaryBtnText}>Abrir checklist vinculado</Text>
+          <Text style={styles.secondaryBtnText}>
+            Abrir checklist vinculado
+          </Text>
         </TouchableOpacity>
 
         <TouchableOpacity
           style={styles.editLinkBtn}
+          activeOpacity={0.75}
           onPress={() =>
-            navigation.replace('ScheduleConsultation', { consultation })
+            navigation.replace('ScheduleConsultation', {
+              consultation,
+              establishment,
+            })
           }
         >
           <Ionicons name="pencil-outline" size={16} color={C.muted} />
           <Text style={styles.editLinkText}>Editar agendamento</Text>
         </TouchableOpacity>
       </ScrollView>
+
+      {/* Barra de navegação inferior padronizada */}
+      <BottomTabBar
+        navigation={navigation}
+        activeRoute="PlansSchedule"
+        establishment={establishment}
+      />
     </View>
   );
 }
@@ -225,6 +268,9 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: C.bg,
+  },
+  scrollView: {
+    flex: 1,
   },
   header: {
     backgroundColor: C.header,
@@ -250,7 +296,7 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     padding: 18,
-    paddingBottom: 40,
+    paddingBottom: 28,
   },
   successBox: {
     alignItems: 'center',

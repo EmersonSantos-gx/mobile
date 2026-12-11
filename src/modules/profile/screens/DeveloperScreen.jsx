@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   View,
   Text,
@@ -13,16 +13,9 @@ import {
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
+import BottomTabBar from '../../../shared/components/BottomTabBar';
 
 const { width } = Dimensions.get('window');
-
-const TABS = [
-  { id: 'home', label: 'Início', icon: 'home-outline' },
-  { id: 'inspections', label: 'Inspeções', icon: 'clipboard-outline' },
-  { id: 'plans', label: 'Planos', icon: 'git-branch-outline' },
-  { id: 'documents', label: 'Documentos', icon: 'folder-outline' },
-  { id: 'profile', label: 'Perfil', icon: 'person-outline' },
-];
 
 const DEVELOPER_INFO = {
   brand: 'GxDev',
@@ -35,8 +28,6 @@ const DEVELOPER_INFO = {
 };
 
 export default function DeveloperScreen({ navigation, route }) {
-  const [activeTab, setActiveTab] = useState('profile');
-
   const currentEstablishment = route?.params?.establishment || {
     id: '1',
     name: 'Dev & Code',
@@ -127,7 +118,9 @@ export default function DeveloperScreen({ navigation, route }) {
             </View>
             <View style={styles.contactTextCol}>
               <Text style={styles.contactLabel}>Site</Text>
-              <Text style={styles.contactValue}>{DEVELOPER_INFO.websiteLabel}</Text>
+              <Text style={styles.contactValue}>
+                {DEVELOPER_INFO.websiteLabel}
+              </Text>
             </View>
             <Ionicons name="chevron-forward" size={20} color="#7A8A8F" />
           </TouchableOpacity>
@@ -161,72 +154,24 @@ export default function DeveloperScreen({ navigation, route }) {
             </View>
             <View style={styles.contactTextCol}>
               <Text style={styles.contactLabel}>Telefone</Text>
-              <Text style={styles.contactValue}>{DEVELOPER_INFO.phoneLabel}</Text>
+              <Text style={styles.contactValue}>
+                {DEVELOPER_INFO.phoneLabel}
+              </Text>
             </View>
             <Ionicons name="chevron-forward" size={20} color="#7A8A8F" />
           </TouchableOpacity>
         </View>
       </ScrollView>
 
-      {/* Barra de navegação inferior */}
-      <View style={styles.bottomTabBar}>
-        {TABS.map((tab) => {
-          const isActive = activeTab === tab.id;
-          return (
-            <TouchableOpacity
-              key={tab.id}
-              style={styles.tabItem}
-              onPress={() => {
-                setActiveTab(tab.id);
-                if (tab.id === 'home') {
-                  navigation.navigate('Home', {
-                    selectedEstablishment: currentEstablishment,
-                  });
-                } else if (tab.id === 'inspections') {
-                  navigation.navigate('InspectionReport', {
-                    establishment: currentEstablishment,
-                  });
-                } else if (tab.id === 'plans') {
-                  navigation.navigate('PendingActions', {
-                    establishment: currentEstablishment,
-                  });
-                } else if (tab.id === 'documents') {
-                  navigation.navigate('Documents', {
-                    establishment: currentEstablishment,
-                  });
-                } else if (tab.id === 'profile') {
-                  navigation.navigate('Profile', {
-                    establishment: currentEstablishment,
-                  });
-                }
-              }}
-              activeOpacity={0.7}
-            >
-              <View
-                style={[
-                  styles.tabIconWrapper,
-                  isActive && styles.tabIconWrapperActive,
-                ]}
-              >
-                <Ionicons
-                  name={tab.icon}
-                  size={21}
-                  color={isActive ? '#0B343E' : '#5E6E73'}
-                />
-              </View>
-              <Text
-                style={[styles.tabLabel, isActive && styles.tabLabelActive]}
-              >
-                {tab.label}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
+      {/* Barra de navegação inferior padronizada */}
+      <BottomTabBar
+        navigation={navigation}
+        activeRoute="Profile"
+        establishment={currentEstablishment}
+      />
     </View>
   );
 }
-
 const styles = StyleSheet.create({
   root: {
     flex: 1,
@@ -369,38 +314,5 @@ const styles = StyleSheet.create({
   contactValue: {
     fontSize: 13,
     color: '#6C7D82',
-  },
-  bottomTabBar: {
-    flexDirection: 'row',
-    backgroundColor: '#FFFFFF',
-    borderTopWidth: 1,
-    borderTopColor: '#ECECE6',
-    paddingTop: 10,
-    paddingBottom: Platform.OS === 'ios' ? 24 : 12,
-    paddingHorizontal: 8,
-  },
-  tabItem: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  tabIconWrapper: {
-    width: 44,
-    height: 30,
-    borderRadius: 15,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 4,
-  },
-  tabIconWrapperActive: {
-    backgroundColor: '#E3F1EC',
-  },
-  tabLabel: {
-    fontSize: 11,
-    color: '#5E6E73',
-  },
-  tabLabelActive: {
-    color: '#0B343E',
-    fontWeight: 'bold',
   },
 });

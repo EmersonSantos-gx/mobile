@@ -12,6 +12,7 @@ import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import { plansService } from '../services/plansService';
+import BottomTabBar from '../../../shared/components/BottomTabBar';
 
 const C = {
   header: '#0B343E',
@@ -37,14 +38,6 @@ const DIAS_SEMANA = [
 ];
 const INICIAIS = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
 
-const TABS = [
-  { id: 'Home', label: 'Início', icon: 'home-outline' },
-  { id: 'InspectionPreparation', label: 'Inspeções', icon: 'clipboard-outline' },
-  { id: 'PlansSchedule', label: 'Planos', icon: 'calendar-outline' },
-  { id: 'Documents', label: 'Documentos', icon: 'folder-outline' },
-  { id: 'Profile', label: 'Perfil', icon: 'person-outline' },
-];
-
 const chaveData = (ano, mes, dia) =>
   `${ano}-${String(mes + 1).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
 
@@ -53,7 +46,9 @@ const mesmoDia = (a, b) =>
   a.getMonth() === b.getMonth() &&
   a.getDate() === b.getDate();
 
-export default function PlansScheduleScreen({ navigation }) {
+export default function PlansScheduleScreen({ navigation, route }) {
+  const establishment = route?.params?.establishment || null;
+
   const hoje = useMemo(() => new Date(), []);
   const [ano, setAno] = useState(hoje.getFullYear());
   const [mes, setMes] = useState(hoje.getMonth());
@@ -64,16 +59,16 @@ export default function PlansScheduleScreen({ navigation }) {
   const monthPrefix = `${ano}-${String(mes + 1).padStart(2, '0')}`;
 
   const carregarConsultorias = useCallback(async () => {
-  try {
-    setLoading(true);
-    const lista = await plansService.listConsultations(monthPrefix);
-    setConsultorias(Array.isArray(lista) ? lista : []);
-  } catch {
-    setConsultorias([]);
-  } finally {
-    setLoading(false);
-  }
-}, [monthPrefix]);
+    try {
+      setLoading(true);
+      const lista = await plansService.listConsultations(monthPrefix);
+      setConsultorias(Array.isArray(lista) ? lista : []);
+    } catch {
+      setConsultorias([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [monthPrefix]);
 
   useFocusEffect(
     useCallback(() => {
@@ -152,7 +147,9 @@ export default function PlansScheduleScreen({ navigation }) {
 
             <TouchableOpacity
               style={styles.actionsShortcut}
-              onPress={() => navigation.navigate('PendingActions')}
+              onPress={() =>
+                navigation.navigate('PendingActions', { establishment })
+              }
             >
               <Ionicons name="checkbox-outline" size={20} color="#D4B05E" />
             </TouchableOpacity>
@@ -305,32 +302,12 @@ export default function PlansScheduleScreen({ navigation }) {
         </View>
       </ScrollView>
 
-      {/* Navegação inferior */}
-      <View style={styles.bottomNav}>
-        {TABS.map((tab) => {
-          const ativo = tab.id === 'PlansSchedule';
-          return (
-            <TouchableOpacity
-              key={tab.id}
-              style={styles.tabItem}
-              onPress={() => {
-                if (!ativo) navigation.navigate(tab.id);
-              }}
-            >
-              <View style={[styles.tabIconBox, ativo && styles.tabIconActive]}>
-                <Ionicons
-                  name={tab.icon}
-                  size={21}
-                  color={ativo ? C.green : C.muted}
-                />
-              </View>
-              <Text style={[styles.tabLabel, ativo && styles.tabLabelActive]}>
-                {tab.label}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
+      {/* Barra de navegação inferior padronizada */}
+      <BottomTabBar
+        navigation={navigation}
+        activeRoute="PlansSchedule"
+        establishment={establishment}
+      />
     </View>
   );
 }
@@ -340,7 +317,7 @@ const styles = StyleSheet.create({
     backgroundColor: C.bg,
   },
   scrollContent: {
-    paddingBottom: 110,
+    paddingBottom: 24,
   },
   header: {
     backgroundColor: C.header,
@@ -560,44 +537,6 @@ const styles = StyleSheet.create({
   addBtnText: {
     color: '#FFFFFF',
     fontSize: 16,
-    fontWeight: '700',
-  },
-  bottomNav: {
-    position: 'absolute',
-    left: 14,
-    right: 14,
-    bottom: 14,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 24,
-    paddingVertical: 8,
-    paddingHorizontal: 6,
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    borderWidth: 1,
-    borderColor: C.border,
-    elevation: 6,
-  },
-  tabItem: {
-    flex: 1,
-    alignItems: 'center',
-  },
-  tabIconBox: {
-    width: 46,
-    height: 32,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  tabIconActive: {
-    backgroundColor: C.greenSoft,
-  },
-  tabLabel: {
-    fontSize: 11,
-    color: C.muted,
-    marginTop: 2,
-  },
-  tabLabelActive: {
-    color: C.green,
     fontWeight: '700',
   },
 });

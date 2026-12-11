@@ -53,29 +53,55 @@ export default function Routes() {
     <NavigationContainer>
       <Stack.Navigator
         initialRouteName="Splash"
-        screenOptions={{ headerShown: false }}
+        screenOptions={{
+          headerShown: false,
+          contentStyle: { backgroundColor: '#0B343E' },
+          animation: 'fade_from_bottom',
+          animationDuration: 180,
+        }}
       >
         {/* Auth */}
-        <Stack.Screen name="Splash" component={SplashScreen} />
-        <Stack.Screen name="Login" component={LoginScreen} />
+        <Stack.Screen
+          name="Splash"
+          component={SplashScreen}
+          options={{ animation: 'none' }}
+        />
+        <Stack.Screen
+          name="Login"
+          component={LoginScreen}
+          options={{ animation: 'fade' }}
+        />
         <Stack.Screen name="Register" component={RegisterScreen} />
         <Stack.Screen name="RegisterStep2" component={RegisterStep2Screen} />
         <Stack.Screen name="RegisterStep3" component={RegisterStep3Screen} />
         <Stack.Screen name="ConfirmEmail" component={ConfirmEmailScreen} />
 
-        {/* Home */}
-        <Stack.Screen name="Home" component={HomeScreen} />
-        <Stack.Screen name="Notifications" component={NotificationsScreen} />
+        {/* Home (Aba Principal Fixa) */}
+        <Stack.Screen
+          name="Home"
+          component={HomeScreen}
+          options={{ animation: 'none' }}
+        />
+        <Stack.Screen
+          name="Notifications"
+          component={NotificationsScreen}
+          options={{
+            presentation: 'transparentModal',
+            animation: 'none',
+            contentStyle: { backgroundColor: 'transparent' },
+          }}
+        />
         <Stack.Screen name="Establishments" component={EstablishmentsScreen} />
         <Stack.Screen
           name="EstablishmentPanel"
           component={EstablishmentPanelScreen}
         />
 
-        {/* Inspeções */}
+        {/* Inspeções (Aba Principal Fixa + Fluxo Interno) */}
         <Stack.Screen
           name="InspectionPreparation"
           component={InspectionPreparationScreen}
+          options={{ animation: 'none' }}
         />
         <Stack.Screen
           name="InspectionExecution"
@@ -90,8 +116,12 @@ export default function Routes() {
           component={InspectionReportScreen}
         />
 
-        {/* Planos e Consultorias */}
-        <Stack.Screen name="PlansSchedule" component={PlansScheduleScreen} />
+        {/* Planos e Consultorias (Aba Principal Fixa + Fluxo Interno) */}
+        <Stack.Screen
+          name="PlansSchedule"
+          component={PlansScheduleScreen}
+          options={{ animation: 'none' }}
+        />
         <Stack.Screen
           name="ScheduleConsultation"
           component={ScheduleConsultationScreen}
@@ -102,8 +132,12 @@ export default function Routes() {
         />
         <Stack.Screen name="PendingActions" component={PendingActionsScreen} />
 
-        {/* Documentos */}
-        <Stack.Screen name="Documents" component={DocumentsScreen} />
+        {/* Documentos (Aba Principal Fixa + Fluxo Interno) */}
+        <Stack.Screen
+          name="Documents"
+          component={DocumentsScreen}
+          options={{ animation: 'none' }}
+        />
         <Stack.Screen name="AddDocument" component={AddDocumentScreen} />
         <Stack.Screen name="DocumentSaved" component={DocumentSavedScreen} />
         <Stack.Screen
@@ -112,8 +146,12 @@ export default function Routes() {
         />
         <Stack.Screen name="DocumentViewer" component={DocumentViewerScreen} />
 
-        {/* Perfil */}
-        <Stack.Screen name="Profile" component={ProfileScreen} />
+        {/* Perfil (Aba Principal Fixa + Fluxo Interno) */}
+        <Stack.Screen
+          name="Profile"
+          component={ProfileScreen}
+          options={{ animation: 'none' }}
+        />
         <Stack.Screen name="PersonalData" component={PersonalDataScreen} />
         <Stack.Screen name="EditProfile" component={EditProfileScreen} />
         <Stack.Screen

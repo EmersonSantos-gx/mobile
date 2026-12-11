@@ -2,37 +2,74 @@ import React, { useState } from 'react';
 import {
   View,
   Text,
+  TextInput,
   TouchableOpacity,
   Image,
   StyleSheet,
   ScrollView,
   Dimensions,
   Platform,
-  Alert,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
+import BottomTabBar from '../../../shared/components/BottomTabBar';
 
 const { width } = Dimensions.get('window');
 
-const TABS = [
-  { id: 'home', label: 'Início', icon: 'home-outline' },
-  { id: 'inspections', label: 'Inspeções', icon: 'clipboard-outline' },
-  { id: 'plans', label: 'Planos', icon: 'git-branch-outline' },
-  { id: 'documents', label: 'Documentos', icon: 'folder-outline' },
-  { id: 'profile', label: 'Perfil', icon: 'person-outline' },
-];
-
-export default function EstablishmentPanelScreen({ navigation, route }) {
-  const [activeTab, setActiveTab] = useState('home');
-
-  const establishment = route?.params?.establishment || {
+const INITIAL_ESTABLISHMENTS = [
+  {
     id: '1',
     name: 'Dev & Code',
+    initials: 'DC',
     type: 'Restaurante',
     location: 'Pajuçara, Maceió',
     conformity: 86,
-  };
+  },
+  {
+    id: '2',
+    name: 'Bistrô do Mar',
+    initials: 'BF',
+    type: 'Bistrô',
+    location: 'Farol, Maceió',
+    conformity: 92,
+  },
+  {
+    id: '3',
+    name: 'Café das Palmeiras',
+    initials: 'CP',
+    type: 'Cafeteria',
+    location: 'Jatiúca, Maceió',
+    conformity: 78,
+  },
+];
+
+export default function EstablishmentsScreen({ navigation, route }) {
+  const initialSelectedId = route.params?.currentId || '1';
+
+  const [selectedId, setSelectedId] = useState(initialSelectedId);
+  const [searchQuery, setSearchQuery] = useState('');
+
+  const filteredList = INITIAL_ESTABLISHMENTS.filter((item) => {
+    const query = searchQuery.trim().toLowerCase();
+    if (!query) return true;
+    return (
+      item.name.toLowerCase().includes(query) ||
+      item.location.toLowerCase().includes(query) ||
+      item.type.toLowerCase().includes(query)
+    );
+  });
+
+  const currentEstablishment =
+    filteredList.find((item) => item.id === selectedId) ||
+    INITIAL_ESTABLISHMENTS[0];
+  const otherEstablishments = filteredList.filter(
+    (item) => item.id !== selectedId
+  );
+
+  function handleSelectUnit(unit) {
+    setSelectedId(unit.id);
+    navigation.navigate('EstablishmentPanel', { establishment: unit });
+  }
 
   return (
     <View style={styles.root}>
@@ -42,6 +79,7 @@ export default function EstablishmentPanelScreen({ navigation, route }) {
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
       >
         {/* Cabeçalho escuro */}
         <View style={styles.headerBackground}>
@@ -51,192 +89,117 @@ export default function EstablishmentPanelScreen({ navigation, route }) {
             resizeMode="contain"
           />
 
-          {/* Logótipo horizontal */}
           <Image
             source={require('../../../../assets/Nutrysanicon.png')}
             style={styles.headerLogo}
             resizeMode="contain"
           />
 
-          {/* Botão Voltar (Estabelecimentos) */}
           <TouchableOpacity
             style={styles.backRow}
             onPress={() => navigation.goBack()}
             activeOpacity={0.7}
           >
             <Ionicons name="arrow-back" size={18} color="#D4B05E" />
-            <Text style={styles.backText}>Estabelecimentos</Text>
+            <Text style={styles.backText}>Início</Text>
           </TouchableOpacity>
 
-          {/* Nome e localização do estabelecimento */}
-          <Text style={styles.title}>{establishment.name}</Text>
+          <Text style={styles.title}>Estabelecimentos</Text>
           <Text style={styles.subtitle}>
-            {establishment.type} · {establishment.location}
+            Selecione a unidade que deseja acompanhar
           </Text>
         </View>
 
-        {/* Corpo principal */}
         <View style={styles.body}>
-          {/* Cartão de Conformidade (sobreposto ao cabeçalho) */}
-          <View style={styles.conformityCard}>
-            <Text style={styles.conformitySubtitle}>
-              ÚLTIMA INSPEÇÃO · 04 DEZ
-            </Text>
-            <Text style={styles.conformityTitle}>Conformidade</Text>
-
-            <View style={styles.conformityRow}>
-              <Text style={styles.conformityPercent}>
-                {establishment.conformity}%
-              </Text>
-
-              <View style={styles.trendBadge}>
-                <Text style={styles.trendText}>↑ 8 pontos no mês</Text>
-              </View>
-            </View>
-
-            <View style={styles.cardDivider} />
-
-            <TouchableOpacity
-              style={styles.reportRow}
-              activeOpacity={0.7}
-              onPress={() =>
-                navigation.navigate('InspectionReport', { establishment })
-              }
-            >
-              <Text style={styles.reportText}>
-                Consultar relatório da inspeção
-              </Text>
-              <Ionicons name="arrow-forward" size={19} color="#1E6B5C" />
-            </TouchableOpacity>
+          {/* Busca */}
+          <View style={styles.searchWrapper}>
+            <Ionicons name="search-outline" size={20} color="#6C7D82" />
+            <TextInput
+              style={styles.searchInput}
+              placeholder="Buscar por nome, bairro ou tipo"
+              placeholderTextColor="#6C7D82"
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+            />
           </View>
 
-          {/* Seção: Inspeção em andamento */}
-          <Text style={styles.sectionTitle}>Inspeção em andamento</Text>
+          {/* Unidade atual */}
+          {currentEstablishment && (
+            <>
+              <Text style={styles.sectionLabel}>UNIDADE ATUAL</Text>
+              <TouchableOpacity
+                style={styles.activeUnitCard}
+                activeOpacity={0.85}
+                onPress={() => handleSelectUnit(currentEstablishment)}
+              >
+                <View style={styles.initialsBadgeActive}>
+                  <Text style={styles.initialsTextActive}>
+                    {currentEstablishment.initials}
+                  </Text>
+                </View>
 
-          <View style={styles.progressCard}>
-            <Text style={styles.progressTitle}>
-              Boas práticas de manipulação
-            </Text>
+                <View style={styles.unitInfo}>
+                  <Text style={styles.unitName}>
+                    {currentEstablishment.name}
+                  </Text>
+                  <Text style={styles.unitMeta}>
+                    {currentEstablishment.type} ·{' '}
+                    {currentEstablishment.location}
+                  </Text>
+                </View>
 
-            <View style={styles.progressSubRow}>
-              <Text style={styles.progressSubtitle}>
-                Cozinha · 18 de 30 itens verificados
-              </Text>
-              <Text style={styles.progressPercent}>60%</Text>
-            </View>
+                <View style={styles.conformityPill}>
+                  <Text style={styles.conformityPillText}>
+                    {currentEstablishment.conformity}%
+                  </Text>
+                </View>
+              </TouchableOpacity>
+            </>
+          )}
 
-            <View style={styles.progressBarTrack}>
-              <View style={[styles.progressBarFill, { width: '60%' }]} />
-            </View>
+          {/* Outras unidades */}
+          {otherEstablishments.length > 0 && (
+            <>
+              <Text style={styles.sectionLabel}>OUTRAS UNIDADES</Text>
+              {otherEstablishments.map((unit) => (
+                <TouchableOpacity
+                  key={unit.id}
+                  style={styles.unitCard}
+                  activeOpacity={0.8}
+                  onPress={() => handleSelectUnit(unit)}
+                >
+                  <View style={styles.initialsBadge}>
+                    <Text style={styles.initialsText}>{unit.initials}</Text>
+                  </View>
 
-            <TouchableOpacity
-              style={styles.continueButton}
-              activeOpacity={0.85}
-              onPress={() =>
-                Alert.alert(
-                  'Inspeção',
-                  'Continuar inspeção de Boas práticas de manipulação.'
-                )
-              }
-            >
-              <Text style={styles.continueButtonText}>Continuar inspeção</Text>
-              <Ionicons name="arrow-forward" size={20} color="#D4B05E" />
-            </TouchableOpacity>
-          </View>
+                  <View style={styles.unitInfo}>
+                    <Text style={styles.unitName}>{unit.name}</Text>
+                    <Text style={styles.unitMeta}>
+                      {unit.type} · {unit.location}
+                    </Text>
+                  </View>
 
-          {/* Seção: Plano de ação */}
-          <View style={styles.sectionHeaderRow}>
-            <Text style={styles.sectionTitleNoMargin}>Plano de ação</Text>
-            <Text style={styles.pendingCountText}>5 pendências</Text>
-          </View>
-
-          <TouchableOpacity
-            style={styles.alertCard}
-            activeOpacity={0.8}
-            onPress={() =>
-              Alert.alert('Plano de ação', 'Abrir ações que vencem hoje.')
-            }
-          >
-            <View style={styles.alertLeft}>
-              <Ionicons
-                name="time-outline"
-                size={23}
-                color="#7A561E"
-                style={styles.alertIcon}
-              />
-              <Text style={styles.alertTitle}>2 ações vencem hoje</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={20} color="#7A561E" />
-          </TouchableOpacity>
-
-          {/* Cartão: Histórico de inspeções */}
-          <TouchableOpacity
-            style={styles.historyCard}
-            activeOpacity={0.8}
-            onPress={() =>
-              Alert.alert(
-                'Histórico',
-                `Histórico de inspeções de ${establishment.name} em breve.`
-              )
-            }
-          >
-            <View style={styles.historyLeft}>
-              <Ionicons
-                name="reader-outline"
-                size={22}
-                color="#5E6E73"
-                style={styles.historyIcon}
-              />
-              <Text style={styles.historyTitle}>Histórico de inspeções</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={20} color="#5E6E73" />
-          </TouchableOpacity>
+                  <Ionicons
+                    name="chevron-forward"
+                    size={20}
+                    color="#7A8A8F"
+                  />
+                </TouchableOpacity>
+              ))}
+            </>
+          )}
         </View>
       </ScrollView>
 
-      {/* Barra de navegação inferior */}
-      <View style={styles.bottomTabBar}>
-        {TABS.map((tab) => {
-          const isActive = activeTab === tab.id;
-          return (
-            <TouchableOpacity
-              key={tab.id}
-              style={styles.tabItem}
-              onPress={() => {
-                setActiveTab(tab.id);
-                if (tab.id === 'home') {
-                  navigation.navigate('Home', {
-                    selectedEstablishment: establishment,
-                  });
-                }
-              }}
-              activeOpacity={0.7}
-            >
-              <View
-                style={[
-                  styles.tabIconWrapper,
-                  isActive && styles.tabIconWrapperActive,
-                ]}
-              >
-                <Ionicons
-                  name={tab.icon}
-                  size={21}
-                  color={isActive ? '#0B343E' : '#5E6E73'}
-                />
-              </View>
-              <Text
-                style={[styles.tabLabel, isActive && styles.tabLabelActive]}
-              >
-                {tab.label}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
+      {/* Barra de navegação inferior padronizada */}
+      <BottomTabBar
+        navigation={navigation}
+        activeRoute="Home"
+        establishment={currentEstablishment}
+      />
     </View>
   );
 }
-
 const styles = StyleSheet.create({
   root: {
     flex: 1,
@@ -252,7 +215,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#0B343E',
     paddingHorizontal: 22,
     paddingTop: Platform.OS === 'ios' ? 56 : 44,
-    paddingBottom: 68,
+    paddingBottom: 28,
     overflow: 'hidden',
   },
   topGraphic: {
@@ -281,236 +244,114 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   title: {
-    fontSize: 32,
+    fontSize: 30,
     fontWeight: 'bold',
     color: '#FAF8F3',
-    marginBottom: 6,
+    marginBottom: 4,
   },
   subtitle: {
-    fontSize: 15,
+    fontSize: 14,
     color: '#C7D5D9',
   },
   body: {
     paddingHorizontal: 22,
-    marginTop: -44,
+    paddingTop: 18,
   },
-  conformityCard: {
+  searchWrapper: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    padding: 20,
-    marginBottom: 24,
     borderWidth: 1,
-    borderColor: '#ECECE6',
-    shadowColor: '#0B343E',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.08,
-    shadowRadius: 12,
-    elevation: 4,
-  },
-  conformitySubtitle: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: '#6C7D82',
-    letterSpacing: 0.5,
-    marginBottom: 6,
-  },
-  conformityTitle: {
-    fontSize: 22,
-    fontWeight: 'bold',
-    color: '#0B343E',
-    marginBottom: 12,
-  },
-  conformityRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-    marginBottom: 18,
-  },
-  conformityPercent: {
-    fontSize: 44,
-    fontWeight: 'bold',
-    color: '#0B343E',
-    lineHeight: 48,
-  },
-  trendBadge: {
-    backgroundColor: '#E6F4EE',
+    borderColor: '#E2E0D8',
+    borderRadius: 14,
+    height: 48,
     paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: 20,
-  },
-  trendText: {
-    fontSize: 13,
-    fontWeight: 'bold',
-    color: '#1E6B5C',
-  },
-  cardDivider: {
-    height: 1,
-    backgroundColor: '#ECEFEF',
-    marginBottom: 14,
-  },
-  reportRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: 10,
+    marginBottom: 20,
   },
-  reportText: {
-    fontSize: 15,
-    fontWeight: 'bold',
-    color: '#1E6B5C',
-  },
-  sectionTitle: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    color: '#0B343E',
-    marginBottom: 12,
-  },
-  sectionHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 12,
-  },
-  sectionTitleNoMargin: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    color: '#0B343E',
-  },
-  pendingCountText: {
+  searchInput: {
+    flex: 1,
     fontSize: 14,
-    color: '#5E6E73',
-    fontWeight: '500',
+    color: '#0B343E',
   },
-  progressCard: {
+  sectionLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.8,
+    color: '#6C7D82',
+    marginBottom: 10,
+  },
+  activeUnitCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: 18,
-    padding: 18,
-    marginBottom: 24,
+    padding: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1.5,
+    borderColor: '#1E6B5C',
+    marginBottom: 22,
+  },
+  unitCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
     borderWidth: 1,
     borderColor: '#ECECE6',
-  },
-  progressTitle: {
-    fontSize: 17,
-    fontWeight: 'bold',
-    color: '#0B343E',
-    marginBottom: 6,
-  },
-  progressSubRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
     marginBottom: 12,
   },
-  progressSubtitle: {
-    fontSize: 13,
-    color: '#6C7D82',
+  initialsBadgeActive: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: '#0B343E',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 14,
   },
-  progressPercent: {
-    fontSize: 14,
+  initialsTextActive: {
+    fontSize: 15,
+    fontWeight: 'bold',
+    color: '#D4B05E',
+  },
+  initialsBadge: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: '#EBF3F0',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 14,
+  },
+  initialsText: {
+    fontSize: 15,
     fontWeight: 'bold',
     color: '#1E6B5C',
   },
-  progressBarTrack: {
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#E6ECEB',
-    overflow: 'hidden',
-    marginBottom: 18,
-  },
-  progressBarFill: {
-    height: '100%',
-    backgroundColor: '#1E6B5C',
-    borderRadius: 3,
-  },
-  continueButton: {
-    backgroundColor: '#0B343E',
-    borderRadius: 12,
-    height: 50,
-    paddingHorizontal: 18,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  continueButtonText: {
-    fontSize: 15,
-    fontWeight: 'bold',
-    color: '#FAF8F3',
-  },
-  alertCard: {
-    backgroundColor: '#F3E9D2',
-    borderRadius: 16,
-    paddingHorizontal: 18,
-    paddingVertical: 18,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 14,
-  },
-  alertLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  alertIcon: {
-    marginRight: 12,
-  },
-  alertTitle: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#5C3D11',
-  },
-  historyCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    paddingHorizontal: 18,
-    paddingVertical: 18,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderWidth: 1,
-    borderColor: '#ECECE6',
-  },
-  historyLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  historyIcon: {
-    marginRight: 12,
-  },
-  historyTitle: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#0B343E',
-  },
-  bottomTabBar: {
-    flexDirection: 'row',
-    backgroundColor: '#FFFFFF',
-    borderTopWidth: 1,
-    borderTopColor: '#ECECE6',
-    paddingTop: 10,
-    paddingBottom: Platform.OS === 'ios' ? 24 : 12,
-    paddingHorizontal: 8,
-  },
-  tabItem: {
+  unitInfo: {
     flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
+    paddingRight: 8,
   },
-  tabIconWrapper: {
-    width: 44,
-    height: 30,
-    borderRadius: 15,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 4,
-  },
-  tabIconWrapperActive: {
-    backgroundColor: '#E3F1EC',
-  },
-  tabLabel: {
-    fontSize: 11,
-    color: '#5E6E73',
-  },
-  tabLabelActive: {
-    color: '#0B343E',
+  unitName: {
+    fontSize: 16,
     fontWeight: 'bold',
+    color: '#0B343E',
+    marginBottom: 3,
+  },
+  unitMeta: {
+    fontSize: 13,
+    color: '#6C7D82',
+  },
+  conformityPill: {
+    backgroundColor: '#E6F4EE',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 16,
+  },
+  conformityPillText: {
+    fontSize: 13,
+    fontWeight: 'bold',
+    color: '#1E6B5C',
   },
 });

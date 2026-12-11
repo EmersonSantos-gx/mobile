@@ -13,19 +13,11 @@ import {
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { inspectionApiService } from '../services/inspectionApiService';
+import BottomTabBar from '../../../shared/components/BottomTabBar';
 
 const { width } = Dimensions.get('window');
 
-const TABS = [
-  { id: 'home', label: 'Início', icon: 'home-outline' },
-  { id: 'inspections', label: 'Inspeções', icon: 'clipboard-outline' },
-  { id: 'plans', label: 'Planos', icon: 'git-branch-outline' },
-  { id: 'documents', label: 'Documentos', icon: 'folder-outline' },
-  { id: 'profile', label: 'Perfil', icon: 'person-outline' },
-];
-
 export default function InspectionPreparationScreen({ navigation, route }) {
-  const [activeTab, setActiveTab] = useState('inspections');
   const establishment = route?.params?.establishment || null;
 
   const [template, setTemplate] = useState(route?.params?.template || null);
@@ -102,23 +94,6 @@ export default function InspectionPreparationScreen({ navigation, route }) {
       });
     } finally {
       setStarting(false);
-    }
-  }
-
-  function handleTabPress(tabId) {
-    setActiveTab(tabId);
-    if (tabId === 'home') {
-      navigation.navigate('Home', {
-        selectedEstablishment: establishment,
-      });
-    } else if (tabId === 'inspections') {
-      navigation.navigate('InspectionReport', { establishment });
-    } else if (tabId === 'plans') {
-      navigation.navigate('PlansSchedule', { establishment });
-    } else if (tabId === 'documents') {
-      navigation.navigate('Documents', { establishment });
-    } else if (tabId === 'profile') {
-      navigation.navigate('Profile', { establishment });
     }
   }
 
@@ -249,38 +224,12 @@ export default function InspectionPreparationScreen({ navigation, route }) {
         </View>
       </ScrollView>
 
-      {/* Barra inferior */}
-      <View style={styles.bottomTabBar}>
-        {TABS.map((tab) => {
-          const isActive = activeTab === tab.id;
-          return (
-            <TouchableOpacity
-              key={tab.id}
-              style={styles.tabItem}
-              onPress={() => handleTabPress(tab.id)}
-              activeOpacity={0.7}
-            >
-              <View
-                style={[
-                  styles.tabIconWrapper,
-                  isActive && styles.tabIconWrapperActive,
-                ]}
-              >
-                <Ionicons
-                  name={tab.icon}
-                  size={21}
-                  color={isActive ? '#0B343E' : '#5E6E73'}
-                />
-              </View>
-              <Text
-                style={[styles.tabLabel, isActive && styles.tabLabelActive]}
-              >
-                {tab.label}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
+      {/* Barra de navegação inferior padronizada */}
+      <BottomTabBar
+        navigation={navigation}
+        activeRoute="InspectionPreparation"
+        establishment={establishment}
+      />
     </View>
   );
 }
@@ -496,38 +445,5 @@ const styles = StyleSheet.create({
     fontSize: 17,
     fontWeight: 'bold',
     color: '#FAF8F3',
-  },
-  bottomTabBar: {
-    flexDirection: 'row',
-    backgroundColor: '#FFFFFF',
-    borderTopWidth: 1,
-    borderTopColor: '#ECECE6',
-    paddingTop: 10,
-    paddingBottom: Platform.OS === 'ios' ? 24 : 12,
-    paddingHorizontal: 8,
-  },
-  tabItem: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  tabIconWrapper: {
-    width: 44,
-    height: 30,
-    borderRadius: 15,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 4,
-  },
-  tabIconWrapperActive: {
-    backgroundColor: '#E3F1EC',
-  },
-  tabLabel: {
-    fontSize: 11,
-    color: '#5E6E73',
-  },
-  tabLabelActive: {
-    color: '#0B343E',
-    fontWeight: 'bold',
   },
 });

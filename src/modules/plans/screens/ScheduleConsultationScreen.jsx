@@ -9,10 +9,12 @@ import {
   Platform,
   Alert,
   ActivityIndicator,
+  KeyboardAvoidingView,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { plansService } from '../services/plansService';
+import BottomTabBar from '../../../shared/components/BottomTabBar';
 
 const C = {
   header: '#0B343E',
@@ -30,13 +32,19 @@ const REMINDERS = ['30 minutos antes', '1 hora antes', '1 dia antes'];
 
 export default function ScheduleConsultationScreen({ navigation, route }) {
   const editing = route.params?.consultation || null;
+  const establishment = route?.params?.establishment || {
+    id: editing?.establishmentId || '1',
+    name: editing?.establishmentName || UNITS[0],
+    conformity: 86,
+  };
+
   const initialDate =
     editing?.date ||
     route.params?.initialDate ||
     new Date().toISOString().slice(0, 10);
 
   const [establishmentName, setEstablishmentName] = useState(
-    editing?.establishmentName || UNITS[0]
+    editing?.establishmentName || establishment.name || UNITS[0]
   );
   const [title, setTitle] = useState(editing?.title || '');
   const [date, setDate] = useState(initialDate);
@@ -82,7 +90,7 @@ export default function ScheduleConsultationScreen({ navigation, route }) {
       setSaving(true);
       const saved = await plansService.saveConsultation({
         id: editing?.id,
-        establishmentId: editing?.establishmentId || '1',
+        establishmentId: editing?.establishmentId || establishment.id || '1',
         establishmentName: establishmentName.trim(),
         title: title.trim(),
         date: date.trim(),
@@ -97,7 +105,13 @@ export default function ScheduleConsultationScreen({ navigation, route }) {
         reminder,
       });
 
-      navigation.replace('ConsultationConfirmed', { consultation: saved });
+      navigation.replace('ConsultationConfirmed', {
+        consultation: saved,
+        establishment: {
+          ...establishment,
+          name: establishmentName.trim(),
+        },
+      });
     } catch {
       Alert.alert('Erro', 'Não foi possível salvar a consultoria.');
     } finally {
@@ -113,6 +127,7 @@ export default function ScheduleConsultationScreen({ navigation, route }) {
         <TouchableOpacity
           style={styles.backBtn}
           onPress={() => navigation.goBack()}
+          activeOpacity={0.75}
         >
           <Ionicons name="arrow-back" size={22} color="#FFFFFF" />
         </TouchableOpacity>
@@ -126,206 +141,238 @@ export default function ScheduleConsultationScreen({ navigation, route }) {
         </View>
       </View>
 
-      <ScrollView
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <View style={styles.card}>
-          <Text style={styles.label}>Estabelecimento</Text>
-          <View style={styles.chipsRow}>
-            {UNITS.map((u) => {
-              const active = establishmentName === u;
-              return (
-                <TouchableOpacity
-                  key={u}
-                  style={[styles.chip, active && styles.chipActive]}
-                  onPress={() => setEstablishmentName(u)}
-                >
-                  <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                    {u}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-
-          <Text style={styles.label}>Título da consultoria</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="Ex.: Visita técnica mensal"
-            placeholderTextColor="#9AA6AD"
-            value={title}
-            onChangeText={setTitle}
-          />
-
-          <Text style={styles.label}>Data (AAAA-MM-DD)</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="2026-12-08"
-            placeholderTextColor="#9AA6AD"
-            value={date}
-            onChangeText={setDate}
-          />
-
-          <View style={styles.rowTwo}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.label}>Início</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="09:00"
-                placeholderTextColor="#9AA6AD"
-                value={startTime}
-                onChangeText={setStartTime}
-              />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.label}>Término</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="10:30"
-                placeholderTextColor="#9AA6AD"
-                value={endTime}
-                onChangeText={setEndTime}
-              />
-            </View>
-          </View>
-
-          <Text style={styles.label}>Modalidade</Text>
-          <View style={styles.segmentRow}>
-            {['PRESENCIAL', 'ONLINE'].map((mode) => {
-              const active = modality === mode;
-              return (
-                <TouchableOpacity
-                  key={mode}
-                  style={[styles.segmentBtn, active && styles.segmentActive]}
-                  onPress={() => setModality(mode)}
-                >
-                  <Ionicons
-                    name={mode === 'ONLINE' ? 'videocam-outline' : 'location-outline'}
-                    size={18}
-                    color={active ? '#FFFFFF' : C.text}
-                  />
-                  <Text
-                    style={[
-                      styles.segmentText,
-                      active && styles.segmentTextActive,
-                    ]}
-                  >
-                    {mode === 'ONLINE' ? 'Online' : 'Presencial'}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-
-          {modality === 'PRESENCIAL' ? (
-            <>
-              <Text style={styles.label}>Local / Endereço</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="Endereço da unidade"
-                placeholderTextColor="#9AA6AD"
-                value={location}
-                onChangeText={setLocation}
-              />
-            </>
-          ) : (
-            <>
-              <Text style={styles.label}>Link da videoconferência</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="https://meet.google.com/..."
-                placeholderTextColor="#9AA6AD"
-                autoCapitalize="none"
-                value={meetingLink}
-                onChangeText={setMeetingLink}
-              />
-            </>
-          )}
-
-          <Text style={styles.label}>Consultora responsável</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="Nome da consultora"
-            placeholderTextColor="#9AA6AD"
-            value={consultant}
-            onChangeText={setConsultant}
-          />
-        </View>
-
-        {/* Mais opções */}
-        <TouchableOpacity
-          style={styles.moreToggle}
-          onPress={() => setShowMore((prev) => !prev)}
+        <ScrollView
+          style={styles.scrollView}
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
         >
-          <Text style={styles.moreToggleText}>Mais opções</Text>
-          <Ionicons
-            name={showMore ? 'chevron-up' : 'chevron-down'}
-            size={20}
-            color={C.green}
-          />
-        </TouchableOpacity>
-
-        {showMore && (
           <View style={styles.card}>
-            <Text style={styles.label}>Objetivo da visita</Text>
-            <TextInput
-              style={[styles.input, styles.textArea]}
-              placeholder="Descreva os pontos principais da consultoria..."
-              placeholderTextColor="#9AA6AD"
-              multiline
-              value={objective}
-              onChangeText={setObjective}
-            />
-
-            <Text style={styles.label}>Checklist vinculado</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="Nome do modelo de checklist"
-              placeholderTextColor="#9AA6AD"
-              value={checklistName}
-              onChangeText={setChecklistName}
-            />
-
-            <Text style={styles.label}>Lembrete</Text>
+            <Text style={styles.label}>Estabelecimento</Text>
             <View style={styles.chipsRow}>
-              {REMINDERS.map((rem) => {
-                const active = reminder === rem;
+              {UNITS.map((u) => {
+                const active = establishmentName === u;
                 return (
                   <TouchableOpacity
-                    key={rem}
+                    key={u}
                     style={[styles.chip, active && styles.chipActive]}
-                    onPress={() => setReminder(rem)}
+                    onPress={() => setEstablishmentName(u)}
+                    activeOpacity={0.8}
                   >
                     <Text
                       style={[styles.chipText, active && styles.chipTextActive]}
                     >
-                      {rem}
+                      {u}
                     </Text>
                   </TouchableOpacity>
                 );
               })}
             </View>
-          </View>
-        )}
 
-        <TouchableOpacity
-          style={[styles.saveBtn, saving && { opacity: 0.7 }]}
-          disabled={saving}
-          onPress={handleSave}
-        >
-          {saving ? (
-            <ActivityIndicator color="#FFFFFF" />
-          ) : (
-            <>
-              <Ionicons name="checkmark-circle-outline" size={20} color="#FFFFFF" />
-              <Text style={styles.saveBtnText}>
-                {editing ? 'Salvar alterações' : 'Confirmar agendamento'}
-              </Text>
-            </>
+            <Text style={styles.label}>Título da consultoria</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="Ex.: Visita técnica mensal"
+              placeholderTextColor="#9AA6AD"
+              value={title}
+              onChangeText={setTitle}
+            />
+
+            <Text style={styles.label}>Data (AAAA-MM-DD)</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="2026-12-08"
+              placeholderTextColor="#9AA6AD"
+              value={date}
+              onChangeText={setDate}
+            />
+
+            <View style={styles.rowTwo}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.label}>Início</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="09:00"
+                  placeholderTextColor="#9AA6AD"
+                  value={startTime}
+                  onChangeText={setStartTime}
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.label}>Término</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="10:30"
+                  placeholderTextColor="#9AA6AD"
+                  value={endTime}
+                  onChangeText={setEndTime}
+                />
+              </View>
+            </View>
+
+            <Text style={styles.label}>Modalidade</Text>
+            <View style={styles.segmentRow}>
+              {['PRESENCIAL', 'ONLINE'].map((mode) => {
+                const active = modality === mode;
+                return (
+                  <TouchableOpacity
+                    key={mode}
+                    style={[styles.segmentBtn, active && styles.segmentActive]}
+                    onPress={() => setModality(mode)}
+                    activeOpacity={0.85}
+                  >
+                    <Ionicons
+                      name={
+                        mode === 'ONLINE'
+                          ? 'videocam-outline'
+                          : 'location-outline'
+                      }
+                      size={18}
+                      color={active ? '#FFFFFF' : C.text}
+                    />
+                    <Text
+                      style={[
+                        styles.segmentText,
+                        active && styles.segmentTextActive,
+                      ]}
+                    >
+                      {mode === 'ONLINE' ? 'Online' : 'Presencial'}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            {modality === 'PRESENCIAL' ? (
+              <>
+                <Text style={styles.label}>Local / Endereço</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="Endereço da unidade"
+                  placeholderTextColor="#9AA6AD"
+                  value={location}
+                  onChangeText={setLocation}
+                />
+              </>
+            ) : (
+              <>
+                <Text style={styles.label}>Link da videoconferência</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="https://meet.google.com/..."
+                  placeholderTextColor="#9AA6AD"
+                  autoCapitalize="none"
+                  value={meetingLink}
+                  onChangeText={setMeetingLink}
+                />
+              </>
+            )}
+
+            <Text style={styles.label}>Consultora responsável</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="Nome da consultora"
+              placeholderTextColor="#9AA6AD"
+              value={consultant}
+              onChangeText={setConsultant}
+            />
+          </View>
+
+          {/* Mais opções */}
+          <TouchableOpacity
+            style={styles.moreToggle}
+            onPress={() => setShowMore((prev) => !prev)}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.moreToggleText}>Mais opções</Text>
+            <Ionicons
+              name={showMore ? 'chevron-up' : 'chevron-down'}
+              size={20}
+              color={C.green}
+            />
+          </TouchableOpacity>
+
+          {showMore && (
+            <View style={styles.card}>
+              <Text style={styles.label}>Objetivo da visita</Text>
+              <TextInput
+                style={[styles.input, styles.textArea]}
+                placeholder="Descreva os pontos principais da consultoria..."
+                placeholderTextColor="#9AA6AD"
+                multiline
+                value={objective}
+                onChangeText={setObjective}
+              />
+
+              <Text style={styles.label}>Checklist vinculado</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="Nome do modelo de checklist"
+                placeholderTextColor="#9AA6AD"
+                value={checklistName}
+                onChangeText={setChecklistName}
+              />
+
+              <Text style={styles.label}>Lembrete</Text>
+              <View style={styles.chipsRow}>
+                {REMINDERS.map((rem) => {
+                  const active = reminder === rem;
+                  return (
+                    <TouchableOpacity
+                      key={rem}
+                      style={[styles.chip, active && styles.chipActive]}
+                      onPress={() => setReminder(rem)}
+                      activeOpacity={0.8}
+                    >
+                      <Text
+                        style={[
+                          styles.chipText,
+                          active && styles.chipTextActive,
+                        ]}
+                      >
+                        {rem}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
           )}
-        </TouchableOpacity>
-      </ScrollView>
+
+          <TouchableOpacity
+            style={[styles.saveBtn, saving && { opacity: 0.7 }]}
+            disabled={saving}
+            onPress={handleSave}
+            activeOpacity={0.85}
+          >
+            {saving ? (
+              <ActivityIndicator color="#FFFFFF" />
+            ) : (
+              <>
+                <Ionicons
+                  name="checkmark-circle-outline"
+                  size={20}
+                  color="#FFFFFF"
+                />
+                <Text style={styles.saveBtnText}>
+                  {editing ? 'Salvar alterações' : 'Confirmar agendamento'}
+                </Text>
+              </>
+            )}
+          </TouchableOpacity>
+        </ScrollView>
+      </KeyboardAvoidingView>
+
+      {/* Barra de navegação inferior padronizada */}
+      <BottomTabBar
+        navigation={navigation}
+        activeRoute="PlansSchedule"
+        establishment={establishment}
+      />
     </View>
   );
 }
@@ -333,6 +380,12 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: C.bg,
+  },
+  flex: {
+    flex: 1,
+  },
+  scrollView: {
+    flex: 1,
   },
   header: {
     backgroundColor: C.header,
@@ -363,7 +416,7 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     padding: 18,
-    paddingBottom: 40,
+    paddingBottom: 28,
   },
   card: {
     backgroundColor: C.card,

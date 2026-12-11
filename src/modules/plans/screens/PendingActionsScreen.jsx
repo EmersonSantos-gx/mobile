@@ -15,16 +15,9 @@ import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import { plansService } from '../../plans/services/plansService';
+import BottomTabBar from '../../../shared/components/BottomTabBar';
 
 const { width } = Dimensions.get('window');
-
-const TABS = [
-  { id: 'home', label: 'Início', icon: 'home-outline' },
-  { id: 'inspections', label: 'Inspeções', icon: 'clipboard-outline' },
-  { id: 'plans', label: 'Planos', icon: 'git-branch-outline' },
-  { id: 'documents', label: 'Documentos', icon: 'folder-outline' },
-  { id: 'profile', label: 'Perfil', icon: 'person-outline' },
-];
 
 function getTodayYMD() {
   const d = new Date();
@@ -48,7 +41,6 @@ function formatDueShort(dueDate) {
 }
 
 export default function PendingActionsScreen({ navigation, route }) {
-  const [activeTab, setActiveTab] = useState('plans');
   const [actions, setActions] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -114,9 +106,10 @@ export default function PendingActionsScreen({ navigation, route }) {
   function handleOpenAction(action) {
     const setor = action.sector ? `Setor: ${action.sector}` : '';
     const resp = action.responsible ? `Responsável: ${action.responsible}` : '';
-    const prazo = action.due_date || action.dueDate
-      ? `Prazo: ${formatDueShort(action.due_date || action.dueDate)}`
-      : '';
+    const prazo =
+      action.due_date || action.dueDate
+        ? `Prazo: ${formatDueShort(action.due_date || action.dueDate)}`
+        : '';
     const detalhes = [setor, resp, prazo].filter(Boolean).join('\n');
 
     Alert.alert(
@@ -130,21 +123,6 @@ export default function PendingActionsScreen({ navigation, route }) {
         },
       ]
     );
-  }
-
-  function handleTabPress(tabId) {
-    setActiveTab(tabId);
-    if (tabId === 'home') {
-      navigation.navigate('Home', { selectedEstablishment: establishment });
-    } else if (tabId === 'inspections') {
-      navigation.navigate('InspectionReport', { establishment });
-    } else if (tabId === 'plans') {
-      navigation.navigate('PlansSchedule', { establishment });
-    } else if (tabId === 'documents') {
-      navigation.navigate('Documents', { establishment });
-    } else if (tabId === 'profile') {
-      navigation.navigate('Profile', { establishment });
-    }
   }
 
   const totalPending = actions.length;
@@ -249,7 +227,9 @@ export default function PendingActionsScreen({ navigation, route }) {
                         activeOpacity={0.8}
                         onPress={() => handleOpenAction(item)}
                       >
-                        <View style={[styles.accentBar, styles.accentBarUrgent]} />
+                        <View
+                          style={[styles.accentBar, styles.accentBarUrgent]}
+                        />
                         <View style={styles.actionContent}>
                           <Text style={styles.actionTitle}>{item.title}</Text>
                           <Text style={styles.actionSubtitle}>
@@ -310,38 +290,12 @@ export default function PendingActionsScreen({ navigation, route }) {
         </View>
       </ScrollView>
 
-      {/* Barra de navegação inferior */}
-      <View style={styles.bottomTabBar}>
-        {TABS.map((tab) => {
-          const isActive = activeTab === tab.id;
-          return (
-            <TouchableOpacity
-              key={tab.id}
-              style={styles.tabItem}
-              onPress={() => handleTabPress(tab.id)}
-              activeOpacity={0.7}
-            >
-              <View
-                style={[
-                  styles.tabIconWrapper,
-                  isActive && styles.tabIconWrapperActive,
-                ]}
-              >
-                <Ionicons
-                  name={tab.icon}
-                  size={21}
-                  color={isActive ? '#0B343E' : '#5E6E73'}
-                />
-              </View>
-              <Text
-                style={[styles.tabLabel, isActive && styles.tabLabelActive]}
-              >
-                {tab.label}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
+      {/* Barra de navegação inferior padronizada */}
+      <BottomTabBar
+        navigation={navigation}
+        activeRoute="PlansSchedule"
+        establishment={establishment}
+      />
     </View>
   );
 }
@@ -500,38 +454,5 @@ const styles = StyleSheet.create({
   actionSubtitle: {
     fontSize: 13,
     color: '#5E6E73',
-  },
-  bottomTabBar: {
-    flexDirection: 'row',
-    backgroundColor: '#FFFFFF',
-    borderTopWidth: 1,
-    borderTopColor: '#ECECE6',
-    paddingTop: 10,
-    paddingBottom: Platform.OS === 'ios' ? 24 : 12,
-    paddingHorizontal: 8,
-  },
-  tabItem: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  tabIconWrapper: {
-    width: 44,
-    height: 30,
-    borderRadius: 15,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 4,
-  },
-  tabIconWrapperActive: {
-    backgroundColor: '#E3F1EC',
-  },
-  tabLabel: {
-    fontSize: 11,
-    color: '#5E6E73',
-  },
-  tabLabelActive: {
-    color: '#0B343E',
-    fontWeight: 'bold',
   },
 });
