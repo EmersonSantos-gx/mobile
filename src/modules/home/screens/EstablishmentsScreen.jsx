@@ -4,17 +4,13 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
-  Image,
   StyleSheet,
   ScrollView,
-  Dimensions,
-  Platform,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import BottomTabBar from '../../../shared/components/BottomTabBar';
-
-const { width } = Dimensions.get('window');
+import ScreenHeader from '../../../shared/components/ScreenHeader';
 
 const INITIAL_ESTABLISHMENTS = [
   {
@@ -81,37 +77,14 @@ export default function EstablishmentsScreen({ navigation, route }) {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        {/* Cabeçalho escuro */}
-        <View style={styles.headerBackground}>
-          <Image
-            source={require('../../../../assets/Gravura_2.png')}
-            style={styles.topGraphic}
-            resizeMode="contain"
-          />
-
-          <Image
-            source={require('../../../../assets/Nutrysanicon.png')}
-            style={styles.headerLogo}
-            resizeMode="contain"
-          />
-
-          <TouchableOpacity
-            style={styles.backRow}
-            onPress={() => navigation.goBack()}
-            activeOpacity={0.7}
-          >
-            <Ionicons name="arrow-back" size={18} color="#D4B05E" />
-            <Text style={styles.backText}>Início</Text>
-          </TouchableOpacity>
-
-          <Text style={styles.title}>Estabelecimentos</Text>
-          <Text style={styles.subtitle}>
-            Selecione a unidade que deseja acompanhar
-          </Text>
-        </View>
+        <ScreenHeader
+          navigation={navigation}
+          title="Estabelecimentos"
+          subtitle="Selecione a unidade que deseja acompanhar"
+          bottomPadding={28}
+        />
 
         <View style={styles.body}>
-          {/* Busca */}
           <View style={styles.searchWrapper}>
             <Ionicons name="search-outline" size={20} color="#6C7D82" />
             <TextInput
@@ -123,7 +96,6 @@ export default function EstablishmentsScreen({ navigation, route }) {
             />
           </View>
 
-          {/* Unidade atual */}
           {currentEstablishment && (
             <>
               <Text style={styles.sectionLabel}>UNIDADE ATUAL</Text>
@@ -157,7 +129,6 @@ export default function EstablishmentsScreen({ navigation, route }) {
             </>
           )}
 
-          {/* Outras unidades */}
           {otherEstablishments.length > 0 && (
             <>
               <Text style={styles.sectionLabel}>OUTRAS UNIDADES</Text>
@@ -191,7 +162,6 @@ export default function EstablishmentsScreen({ navigation, route }) {
         </View>
       </ScrollView>
 
-      {/* Barra de navegação inferior padronizada */}
       <BottomTabBar
         navigation={navigation}
         activeRoute="Home"
@@ -210,48 +180,6 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingBottom: 28,
-  },
-  headerBackground: {
-    backgroundColor: '#0B343E',
-    paddingHorizontal: 22,
-    paddingTop: Platform.OS === 'ios' ? 56 : 44,
-    paddingBottom: 28,
-    overflow: 'hidden',
-  },
-  topGraphic: {
-    position: 'absolute',
-    top: -10,
-    right: -15,
-    width: width * 0.45,
-    height: 200,
-    opacity: 0.2,
-  },
-  headerLogo: {
-    width: 155,
-    height: 44,
-    marginBottom: 18,
-  },
-  backRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 10,
-    alignSelf: 'flex-start',
-  },
-  backText: {
-    fontSize: 15,
-    color: '#FAF8F3',
-    fontWeight: '500',
-  },
-  title: {
-    fontSize: 30,
-    fontWeight: 'bold',
-    color: '#FAF8F3',
-    marginBottom: 4,
-  },
-  subtitle: {
-    fontSize: 14,
-    color: '#C7D5D9',
   },
   body: {
     paddingHorizontal: 22,

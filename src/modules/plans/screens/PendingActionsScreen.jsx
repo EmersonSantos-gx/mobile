@@ -3,12 +3,8 @@ import {
   View,
   Text,
   TouchableOpacity,
-  Image,
   StyleSheet,
   ScrollView,
-  Dimensions,
-  Platform,
-  Alert,
   ActivityIndicator,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
@@ -16,8 +12,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import { plansService } from '../../plans/services/plansService';
 import BottomTabBar from '../../../shared/components/BottomTabBar';
-
-const { width } = Dimensions.get('window');
+import ScreenHeader from '../../../shared/components/ScreenHeader';
+import { useAppAlert } from '../../../shared/context/AlertContext';
 
 function getTodayYMD() {
   const d = new Date();
@@ -41,6 +37,8 @@ function formatDueShort(dueDate) {
 }
 
 export default function PendingActionsScreen({ navigation, route }) {
+  const { showAlert } = useAppAlert();
+
   const [actions, setActions] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -95,34 +93,45 @@ export default function PendingActionsScreen({ navigation, route }) {
         await plansService.updatePlanStatus(action.id, 'RESOLVED');
       }
       setActions((prev) => prev.filter((item) => item.id !== action.id));
+      showAlert({
+        type: 'success',
+        title: 'Pendência concluída',
+        message: `A ação **${action.title}** foi marcada como resolvida.`,
+        primaryText: 'Continuar',
+      });
     } catch {
-      Alert.alert(
-        'Atenção',
-        'Não foi possível atualizar o status no momento. Tente novamente quando a conexão estiver ativa.'
-      );
+      showAlert({
+        type: 'warning',
+        title: 'Sem conexão',
+        message:
+          'Não foi possível atualizar o status no momento. Tente novamente quando a conexão estiver ativa.',
+        primaryText: 'Entendi',
+      });
     }
   }
 
   function handleOpenAction(action) {
-    const setor = action.sector ? `Setor: ${action.sector}` : '';
-    const resp = action.responsible ? `Responsável: ${action.responsible}` : '';
+    const setor = action.sector ? `**Setor:** ${action.sector}` : '';
+    const resp = action.responsible
+      ? `**Responsável:** ${action.responsible}`
+      : '';
     const prazo =
       action.due_date || action.dueDate
-        ? `Prazo: ${formatDueShort(action.due_date || action.dueDate)}`
+        ? `**Prazo:** ${formatDueShort(action.due_date || action.dueDate)}`
         : '';
     const detalhes = [setor, resp, prazo].filter(Boolean).join('\n');
 
-    Alert.alert(
-      action.title || 'Pendência',
-      detalhes || action.description || 'Sem detalhes adicionais.',
-      [
-        { text: 'Fechar', style: 'cancel' },
-        {
-          text: 'Marcar como resolvida',
-          onPress: () => handleMarkResolved(action),
-        },
-      ]
-    );
+    showAlert({
+      type: 'info',
+      title: action.title || 'Pendência',
+      message:
+        detalhes ||
+        action.description ||
+        'Deseja marcar esta ação corretiva como resolvida?',
+      primaryText: 'Marcar como resolvida',
+      onPrimary: () => handleMarkResolved(action),
+      secondaryText: 'Fechar',
+    });
   }
 
   const totalPending = actions.length;
@@ -139,41 +148,13 @@ export default function PendingActionsScreen({ navigation, route }) {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        {/* Cabeçalho escuro */}
-        <View style={styles.headerBackground}>
-          <Image
-            source={require('../../../../assets/Gravura_2.png')}
-            style={styles.topGraphic}
-            resizeMode="contain"
-          />
+        <ScreenHeader
+          navigation={navigation}
+          title="Ações pendentes"
+          subtitle={headerSubtitle}
+        />
 
-          {/* Logótipo horizontal */}
-          <Image
-            source={require('../../../../assets/Nutrysanicon.png')}
-            style={styles.headerLogo}
-            resizeMode="contain"
-          />
-
-          {/* Botão Voltar */}
-          <TouchableOpacity
-            style={styles.backRow}
-            onPress={() => navigation.goBack()}
-            activeOpacity={0.7}
-          >
-            <Ionicons name="arrow-back" size={18} color="#D4B05E" />
-            <Text style={styles.backText}>
-              {establishment?.name ? `Painel · ${establishment.name}` : 'Voltar'}
-            </Text>
-          </TouchableOpacity>
-
-          {/* Título e subtítulo */}
-          <Text style={styles.title}>Ações pendentes</Text>
-          <Text style={styles.subtitle}>{headerSubtitle}</Text>
-        </View>
-
-        {/* Corpo principal */}
         <View style={styles.body}>
-          {/* Cartão resumo (sobreposto ao cabeçalho) */}
           <View style={styles.summaryCard}>
             <Text style={styles.summaryCount}>
               {totalPending} {totalPending === 1 ? 'pendência' : 'pendências'}
@@ -208,7 +189,6 @@ export default function PendingActionsScreen({ navigation, route }) {
             </View>
           ) : (
             <>
-              {/* Seção: Vencem hoje / em aberto */}
               {todayActions.length > 0 && (
                 <>
                   <Text style={styles.sectionTitle}>Vencem hoje</Text>
@@ -247,7 +227,6 @@ export default function PendingActionsScreen({ navigation, route }) {
                 </>
               )}
 
-              {/* Seção: Próximos prazos */}
               {upcomingActions.length > 0 && (
                 <>
                   <Text style={[styles.sectionTitle, styles.sectionTitleSpaced]}>
@@ -290,7 +269,6 @@ export default function PendingActionsScreen({ navigation, route }) {
         </View>
       </ScrollView>
 
-      {/* Barra de navegação inferior padronizada */}
       <BottomTabBar
         navigation={navigation}
         activeRoute="PlansSchedule"
@@ -309,48 +287,6 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingBottom: 28,
-  },
-  headerBackground: {
-    backgroundColor: '#0B343E',
-    paddingHorizontal: 22,
-    paddingTop: Platform.OS === 'ios' ? 56 : 44,
-    paddingBottom: 56,
-    overflow: 'hidden',
-  },
-  topGraphic: {
-    position: 'absolute',
-    top: -10,
-    right: -15,
-    width: width * 0.45,
-    height: 200,
-    opacity: 0.2,
-  },
-  headerLogo: {
-    width: 155,
-    height: 44,
-    marginBottom: 18,
-  },
-  backRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 10,
-    alignSelf: 'flex-start',
-  },
-  backText: {
-    fontSize: 15,
-    color: '#FAF8F3',
-    fontWeight: '500',
-  },
-  title: {
-    fontSize: 32,
-    fontWeight: 'bold',
-    color: '#FAF8F3',
-    marginBottom: 6,
-  },
-  subtitle: {
-    fontSize: 14,
-    color: '#C7D5D9',
   },
   body: {
     paddingHorizontal: 22,

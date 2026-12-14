@@ -4,49 +4,92 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
-  Image,
   StyleSheet,
   ScrollView,
-  Dimensions,
-  Platform,
-  Alert,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import BottomTabBar from '../../../shared/components/BottomTabBar';
-
-const { width } = Dimensions.get('window');
+import ScreenHeader from '../../../shared/components/ScreenHeader';
 
 const INITIAL_UNITS = [
   {
     id: '1',
     name: 'Dev & Code',
+    corporateName: 'Dev & Code Alimentos Ltda.',
+    cnpj: '00.000.000/0001-00',
+    cnae: '5611-2/01',
     type: 'Restaurante',
-    city: 'Maceió, AL',
+    street: 'Rua das Palmeiras, 120',
+    neighborhood: 'Pajuçara',
+    city: 'Maceió',
+    uf: 'AL',
+    cep: '57030-000',
+    responsibleName: 'Mariana Costa',
+    whatsapp: '(82) 9 0000-0000',
+    email: 'contato@devcode.example',
     statusText: 'Unidade atual',
     pendingCount: 3,
     pendingDetails: 'Razão social, CNAE e WhatsApp do responsável',
     conformity: 86,
+    lastInspection: {
+      dateLabel: '07 dez 2026',
+      title: 'Boas práticas de cozinha',
+      blocksCount: 6,
+      answersCount: 24,
+    },
   },
   {
     id: '2',
     name: 'Café do Centro',
+    corporateName: 'Café do Centro Comércio Ltda.',
+    cnpj: '11.111.111/0001-11',
+    cnae: '5611-2/03',
     type: 'Cafeteria',
-    city: 'Maceió, AL',
+    street: 'Av. Fernandes Lima, 450',
+    neighborhood: 'Farol',
+    city: 'Maceió',
+    uf: 'AL',
+    cep: '57050-000',
+    responsibleName: 'Lucas Andrade',
+    whatsapp: '(82) 9 9111-2222',
+    email: 'contato@cafedocentro.example',
     statusText: 'Cadastro completo',
     pendingCount: 0,
     pendingDetails: '',
     conformity: 92,
+    lastInspection: {
+      dateLabel: '04 dez 2026',
+      title: 'Boas práticas de manipulação',
+      blocksCount: 6,
+      answersCount: 24,
+    },
   },
   {
     id: '3',
     name: 'Sabor Natural',
+    corporateName: 'Sabor Natural Gastronomia Ltda.',
+    cnpj: '22.222.222/0001-22',
+    cnae: '5611-2/01',
     type: 'Restaurante',
-    city: 'Maceió, AL',
+    street: 'Rua Dr. Antônio Gouveia, 310',
+    neighborhood: 'Jatiúca',
+    city: 'Maceió',
+    uf: 'AL',
+    cep: '57036-250',
+    responsibleName: 'Fernanda Lima',
+    whatsapp: '(82) 9 9333-4444',
+    email: 'contato@sabornatural.example',
     statusText: 'Cadastro completo',
     pendingCount: 0,
     pendingDetails: '',
     conformity: 89,
+    lastInspection: {
+      dateLabel: '01 dez 2026',
+      title: 'Higienização e estrutura',
+      blocksCount: 5,
+      answersCount: 20,
+    },
   },
 ];
 
@@ -65,16 +108,14 @@ export default function ProfileEstablishmentsScreen({ navigation, route }) {
     return (
       unit.name.toLowerCase().includes(query) ||
       unit.type.toLowerCase().includes(query) ||
-      unit.city.toLowerCase().includes(query)
+      unit.city.toLowerCase().includes(query) ||
+      unit.neighborhood?.toLowerCase().includes(query)
     );
   });
 
   function handleSelectUnit(unit) {
     setCurrentId(unit.id);
-    Alert.alert(
-      unit.name,
-      `${unit.type} · ${unit.city}\n\nFicha detalhada da unidade em breve.`
-    );
+    navigation.navigate('UnitDetails', { establishment: unit });
   }
 
   return (
@@ -87,45 +128,18 @@ export default function ProfileEstablishmentsScreen({ navigation, route }) {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        {/* Cabeçalho escuro */}
-        <View style={styles.headerBackground}>
-          <Image
-            source={require('../../../../assets/Gravura_2.png')}
-            style={styles.topGraphic}
-            resizeMode="contain"
-          />
+        <ScreenHeader
+          navigation={navigation}
+          title="Estabelecimentos"
+          subtitle="Unidades sob sua consultoria"
+        />
 
-          {/* Topo: Logótipo + Voltar para Meu perfil */}
-          <View style={styles.topBar}>
-            <Image
-              source={require('../../../../assets/Nutrysanicon.png')}
-              style={styles.headerLogo}
-              resizeMode="contain"
-            />
-
-            <TouchableOpacity
-              style={styles.backRow}
-              onPress={() => navigation.goBack()}
-              activeOpacity={0.7}
-            >
-              <Ionicons name="arrow-back" size={17} color="#D4B05E" />
-              <Text style={styles.backText}>Meu perfil</Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* Título e subtítulo */}
-          <Text style={styles.title}>Estabelecimentos</Text>
-          <Text style={styles.subtitle}>Unidades sob sua consultoria</Text>
-        </View>
-
-        {/* Corpo principal */}
         <View style={styles.body}>
-          {/* Cartão do Estabelecimento atual (sobreposto ao cabeçalho) */}
           <View style={styles.currentCard}>
             <Text style={styles.currentLabel}>ESTABELECIMENTO ATUAL</Text>
             <Text style={styles.currentName}>{currentUnit.name}</Text>
             <Text style={styles.currentMeta}>
-              {currentUnit.type} · {currentUnit.city}
+              {currentUnit.type} · {currentUnit.city}, {currentUnit.uf}
             </Text>
 
             <View style={styles.cardDivider} />
@@ -144,24 +158,20 @@ export default function ProfileEstablishmentsScreen({ navigation, route }) {
             )}
           </View>
 
-          {/* Botão: Completar cadastro */}
           <TouchableOpacity
             style={styles.primaryButton}
             activeOpacity={0.85}
             onPress={() =>
-              Alert.alert(
-                'Completar cadastro',
-                `Atualizar dados pendentes de ${currentUnit.name} em breve.`
-              )
+              navigation.navigate('EditUnit', {
+                establishment: currentUnit,
+              })
             }
           >
             <Text style={styles.primaryButtonText}>Completar cadastro</Text>
           </TouchableOpacity>
 
-          {/* Secção: Unidades cadastradas */}
           <Text style={styles.sectionTitle}>Unidades cadastradas</Text>
 
-          {/* Campo de busca */}
           <View style={styles.searchContainer}>
             <Ionicons
               name="search-outline"
@@ -183,7 +193,6 @@ export default function ProfileEstablishmentsScreen({ navigation, route }) {
             )}
           </View>
 
-          {/* Lista de unidades */}
           {filteredUnits.map((unit) => {
             const isCurrent = unit.id === currentUnit.id;
             return (
@@ -223,7 +232,6 @@ export default function ProfileEstablishmentsScreen({ navigation, route }) {
             </View>
           )}
 
-          {/* Botão: + Cadastrar estabelecimento */}
           <TouchableOpacity
             style={[styles.primaryButton, styles.addButton]}
             activeOpacity={0.85}
@@ -240,7 +248,6 @@ export default function ProfileEstablishmentsScreen({ navigation, route }) {
         </View>
       </ScrollView>
 
-      {/* Barra de navegação inferior padronizada */}
       <BottomTabBar
         navigation={navigation}
         activeRoute="Profile"
@@ -259,51 +266,6 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingBottom: 24,
-  },
-  headerBackground: {
-    backgroundColor: '#0B343E',
-    paddingHorizontal: 22,
-    paddingTop: Platform.OS === 'ios' ? 56 : 44,
-    paddingBottom: 56,
-    overflow: 'hidden',
-  },
-  topGraphic: {
-    position: 'absolute',
-    top: -10,
-    right: -15,
-    width: width * 0.45,
-    height: 200,
-    opacity: 0.2,
-  },
-  topBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 18,
-  },
-  headerLogo: {
-    width: 155,
-    height: 44,
-  },
-  backRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  backText: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: '#D4B05E',
-  },
-  title: {
-    fontSize: 32,
-    fontWeight: 'bold',
-    color: '#FAF8F3',
-    marginBottom: 6,
-  },
-  subtitle: {
-    fontSize: 15,
-    color: '#C7D5D9',
   },
   body: {
     paddingHorizontal: 22,

@@ -1,11 +1,19 @@
-import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Platform } from 'react-native';
+import React, { useState, useEffect } from 'react';
+import {
+  View,
+  Text,
+  Image,
+  TouchableOpacity,
+  StyleSheet,
+  Platform,
+} from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { profileService } from '../../modules/profile/services/profileService';
 
 const TABS = [
   { id: 'Home', label: 'Início', icon: 'home-outline', activeIcon: 'home' },
   {
-    id: 'InspectionPreparation',
+    id: 'Inspections',
     label: 'Inspeções',
     icon: 'clipboard-outline',
     activeIcon: 'clipboard',
@@ -30,19 +38,64 @@ const TABS = [
   },
 ];
 
-export default function BottomTabBar({ navigation, activeRoute, establishment }) {
+const INSPECTION_ROUTES = [
+  'Inspections',
+  'InspectionPreparation',
+  'InspectionExecution',
+  'InspectionCompleted',
+  'InspectionReport',
+];
+
+export default function BottomTabBar({
+  navigation,
+  activeRoute,
+  establishment,
+  userAvatarUri,
+}) {
+  const [avatarUri, setAvatarUri] = useState(userAvatarUri || null);
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadAvatar() {
+      if (userAvatarUri !== undefined) {
+        setAvatarUri(userAvatarUri);
+        return;
+      }
+      try {
+        const profile = await profileService.getProfile();
+        if (active && profile?.avatarUri) {
+          setAvatarUri(profile.avatarUri);
+        }
+      } catch {
+        // Mantém o ícone padrão caso não haja foto salva
+      }
+    }
+
+    loadAvatar();
+    return () => {
+      active = false;
+    };
+  }, [activeRoute, userAvatarUri]);
+
   return (
     <View style={styles.wrapper}>
       <View style={styles.pillContainer}>
         {TABS.map((tab) => {
-          const isActive = activeRoute === tab.id;
+          const isActive =
+            tab.id === 'Inspections'
+              ? INSPECTION_ROUTES.includes(activeRoute)
+              : activeRoute === tab.id;
+
+          const isProfileWithPhoto = tab.id === 'Profile' && Boolean(avatarUri);
+
           return (
             <TouchableOpacity
               key={tab.id}
               style={styles.tabItem}
               activeOpacity={0.75}
               onPress={() => {
-                if (isActive) return;
+                if (activeRoute === tab.id) return;
                 if (tab.id === 'Home') {
                   navigation.navigate('Home', {
                     selectedEstablishment: establishment,
@@ -53,11 +106,21 @@ export default function BottomTabBar({ navigation, activeRoute, establishment })
               }}
             >
               <View style={[styles.iconPill, isActive && styles.iconPillActive]}>
-                <Ionicons
-                  name={isActive ? tab.activeIcon : tab.icon}
-                  size={20}
-                  color={isActive ? '#1E6B5C' : '#5E6E73'}
-                />
+                {isProfileWithPhoto ? (
+                  <Image
+                    source={{ uri: avatarUri }}
+                    style={[
+                      styles.avatarThumb,
+                      isActive && styles.avatarThumbActive,
+                    ]}
+                  />
+                ) : (
+                  <Ionicons
+                    name={isActive ? tab.activeIcon : tab.icon}
+                    size={20}
+                    color={isActive ? '#1E6B5C' : '#5E6E73'}
+                  />
+                )}
               </View>
               <Text style={[styles.label, isActive && styles.labelActive]}>
                 {tab.label}
@@ -106,6 +169,17 @@ const styles = StyleSheet.create({
   },
   iconPillActive: {
     backgroundColor: '#E3F1EC',
+  },
+  avatarThumb: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: '#D8CFAF',
+  },
+  avatarThumbActive: {
+    borderColor: '#1E6B5C',
+    borderWidth: 2,
   },
   label: {
     fontSize: 11,

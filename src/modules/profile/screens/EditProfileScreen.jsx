@@ -8,15 +8,18 @@ import {
   StyleSheet,
   ScrollView,
   Platform,
-  Alert,
   KeyboardAvoidingView,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { profileService } from '../services/profileService';
 import BottomTabBar from '../../../shared/components/BottomTabBar';
+import ScreenHeader from '../../../shared/components/ScreenHeader';
+import { useAppAlert } from '../../../shared/context/AlertContext';
 
 export default function EditProfileScreen({ navigation, route }) {
+  const { showAlert } = useAppAlert();
+
   const currentEstablishment = route?.params?.establishment || {
     id: '1',
     name: 'Dev & Code',
@@ -39,18 +42,30 @@ export default function EditProfileScreen({ navigation, route }) {
 
   async function handleSave() {
     if (!fullName.trim()) {
-      Alert.alert('Atenção', 'Informe seu nome completo.');
+      showAlert({
+        type: 'warning',
+        title: 'Campo obrigatório',
+        message: 'Informe seu **nome completo** antes de salvar.',
+        primaryText: 'Entendi',
+      });
       return;
     }
+
     await profileService.saveProfile({
       fullName: fullName.trim(),
       roleTitle: roleTitle.trim(),
       expertiseArea: expertiseArea.trim(),
       avatarUri,
     });
-    Alert.alert('Perfil salvo', 'Seus dados foram atualizados.', [
-      { text: 'OK', onPress: () => navigation.goBack() },
-    ]);
+
+    showAlert({
+      type: 'success',
+      title: 'Perfil salvo',
+      message: `As informações de **${fullName.trim()}** foram atualizadas com sucesso.`,
+      primaryText: 'Voltar ao perfil',
+      onPrimary: () => navigation.goBack(),
+      secondaryText: 'Continuar editando',
+    });
   }
 
   return (
@@ -67,17 +82,12 @@ export default function EditProfileScreen({ navigation, route }) {
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
-          <View style={styles.header}>
-            <TouchableOpacity
-              style={styles.backRow}
-              onPress={() => navigation.goBack()}
-              activeOpacity={0.7}
-            >
-              <Ionicons name="arrow-back" size={18} color="#D4B05E" />
-              <Text style={styles.backText}>Meu perfil</Text>
-            </TouchableOpacity>
-            <Text style={styles.title}>Editar perfil</Text>
-          </View>
+          <ScreenHeader
+            navigation={navigation}
+            title="Editar perfil"
+            subtitle="Atualize sua foto e informações de exibição"
+            bottomPadding={30}
+          />
 
           <View style={styles.card}>
             <TouchableOpacity
@@ -135,7 +145,6 @@ export default function EditProfileScreen({ navigation, route }) {
         </ScrollView>
       </KeyboardAvoidingView>
 
-      {/* Barra de navegação inferior padronizada */}
       <BottomTabBar
         navigation={navigation}
         activeRoute="Profile"
@@ -157,29 +166,6 @@ const styles = StyleSheet.create({
   },
   content: {
     paddingBottom: 28,
-  },
-  header: {
-    backgroundColor: '#0B343E',
-    paddingHorizontal: 22,
-    paddingTop: Platform.OS === 'ios' ? 56 : 44,
-    paddingBottom: 30,
-  },
-  backRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginBottom: 10,
-    alignSelf: 'flex-start',
-  },
-  backText: {
-    color: '#D4B05E',
-    fontSize: 15,
-    fontWeight: '600',
-  },
-  title: {
-    color: '#FAF8F3',
-    fontSize: 28,
-    fontWeight: 'bold',
   },
   card: {
     backgroundColor: '#FFFFFF',

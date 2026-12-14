@@ -3,18 +3,14 @@ import {
   View,
   Text,
   TouchableOpacity,
-  Image,
   StyleSheet,
   ScrollView,
-  Dimensions,
-  Platform,
   Alert,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import BottomTabBar from '../../../shared/components/BottomTabBar';
-
-const { width } = Dimensions.get('window');
+import ScreenHeader from '../../../shared/components/ScreenHeader';
 
 export default function EstablishmentPanelScreen({ navigation, route }) {
   const establishment = route?.params?.establishment || {
@@ -34,37 +30,12 @@ export default function EstablishmentPanelScreen({ navigation, route }) {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        {/* Cabeçalho escuro */}
-        <View style={styles.headerBackground}>
-          <Image
-            source={require('../../../../assets/Gravura_2.png')}
-            style={styles.topGraphic}
-            resizeMode="contain"
-          />
-
-          {/* Logótipo horizontal */}
-          <Image
-            source={require('../../../../assets/Nutrysanicon.png')}
-            style={styles.headerLogo}
-            resizeMode="contain"
-          />
-
-          {/* Botão Voltar (Estabelecimentos) */}
-          <TouchableOpacity
-            style={styles.backRow}
-            onPress={() => navigation.goBack()}
-            activeOpacity={0.7}
-          >
-            <Ionicons name="arrow-back" size={18} color="#D4B05E" />
-            <Text style={styles.backText}>Estabelecimentos</Text>
-          </TouchableOpacity>
-
-          {/* Nome e localização do estabelecimento */}
-          <Text style={styles.title}>{establishment.name}</Text>
-          <Text style={styles.subtitle}>
-            {establishment.type} · {establishment.location}
-          </Text>
-        </View>
+        <ScreenHeader
+          navigation={navigation}
+          title={establishment.name}
+          subtitle={`${establishment.type} · ${establishment.location}`}
+          bottomPadding={68}
+        />
 
         {/* Corpo principal */}
         <View style={styles.body}>
@@ -182,7 +153,6 @@ export default function EstablishmentPanelScreen({ navigation, route }) {
         </View>
       </ScrollView>
 
-      {/* Barra de navegação inferior padronizada */}
       <BottomTabBar
         navigation={navigation}
         activeRoute="Home"
@@ -201,48 +171,6 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingBottom: 28,
-  },
-  headerBackground: {
-    backgroundColor: '#0B343E',
-    paddingHorizontal: 22,
-    paddingTop: Platform.OS === 'ios' ? 56 : 44,
-    paddingBottom: 68,
-    overflow: 'hidden',
-  },
-  topGraphic: {
-    position: 'absolute',
-    top: -10,
-    right: -15,
-    width: width * 0.45,
-    height: 200,
-    opacity: 0.2,
-  },
-  headerLogo: {
-    width: 155,
-    height: 44,
-    marginBottom: 18,
-  },
-  backRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 10,
-    alignSelf: 'flex-start',
-  },
-  backText: {
-    fontSize: 15,
-    color: '#FAF8F3',
-    fontWeight: '500',
-  },
-  title: {
-    fontSize: 32,
-    fontWeight: 'bold',
-    color: '#FAF8F3',
-    marginBottom: 6,
-  },
-  subtitle: {
-    fontSize: 15,
-    color: '#C7D5D9',
   },
   body: {
     paddingHorizontal: 22,

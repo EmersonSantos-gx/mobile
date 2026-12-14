@@ -21,6 +21,7 @@ import InspectionPreparationScreen from '../modules/inspections/screens/Inspecti
 import InspectionExecutionScreen from '../modules/inspections/screens/InspectionExecutionScreen';
 import InspectionCompletedScreen from '../modules/inspections/screens/InspectionCompletedScreen';
 import InspectionReportScreen from '../modules/inspections/screens/InspectionReportScreen';
+import InspectionsScreen from '../modules/inspections/screens/InspectionsScreen';
 
 // Planos e Consultorias
 import PlansScheduleScreen from '../modules/plans/screens/PlansScheduleScreen';
@@ -45,6 +46,9 @@ import ProfileEstablishmentsScreen from '../modules/profile/screens/ProfileEstab
 import RegisterEstablishmentStep1Screen from '../modules/profile/screens/RegisterEstablishmentStep1Screen';
 import RegisterEstablishmentStep2Screen from '../modules/profile/screens/RegisterEstablishmentStep2Screen';
 import DeveloperScreen from '../modules/profile/screens/DeveloperScreen';
+import UnitDetailsScreen from '../modules/profile/screens/UnitDetailsScreen';
+import EditUnitScreen from '../modules/profile/screens/EditUnitScreen';
+import GenerateReportScreen from '../modules/profile/screens/GenerateReportScreen';
 
 const Stack = createNativeStackNavigator();
 
@@ -98,6 +102,7 @@ export default function Routes() {
         />
 
         {/* Inspeções (Aba Principal Fixa + Fluxo Interno) */}
+        <Stack.Screen name="Inspections" component={InspectionsScreen} />
         <Stack.Screen
           name="InspectionPreparation"
           component={InspectionPreparationScreen}
@@ -147,6 +152,9 @@ export default function Routes() {
         <Stack.Screen name="DocumentViewer" component={DocumentViewerScreen} />
 
         {/* Perfil (Aba Principal Fixa + Fluxo Interno) */}
+        <Stack.Screen name="GenerateReport" component={GenerateReportScreen} />
+        <Stack.Screen name="EditUnit" component={EditUnitScreen} />
+        <Stack.Screen name="UnitDetails" component={UnitDetailsScreen} />
         <Stack.Screen
           name="Profile"
           component={ProfileScreen}

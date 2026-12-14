@@ -3,19 +3,15 @@ import {
   View,
   Text,
   TouchableOpacity,
-  Image,
   StyleSheet,
   ScrollView,
-  Dimensions,
-  Platform,
-  Alert,
   Modal,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import BottomTabBar from '../../../shared/components/BottomTabBar';
-
-const { width } = Dimensions.get('window');
+import ScreenHeader from '../../../shared/components/ScreenHeader';
+import { useAppAlert } from '../../../shared/context/AlertContext';
 
 const LEAD_TIME_OPTIONS = [
   '15 minutos antes',
@@ -47,6 +43,8 @@ function CustomToggle({ value, onToggle, disabled = false }) {
 }
 
 export default function NotificationPreferencesScreen({ navigation, route }) {
+  const { showAlert } = useAppAlert();
+
   const currentEstablishment = route?.params?.establishment || {
     id: '1',
     name: 'Dev & Code',
@@ -94,10 +92,14 @@ export default function NotificationPreferencesScreen({ navigation, route }) {
   ];
 
   function handleSavePreferences() {
-    Alert.alert(
-      'Preferências salvas',
-      'Suas configurações de notificações foram atualizadas com sucesso.'
-    );
+    showAlert({
+      type: 'success',
+      title: 'Preferências salvas',
+      message: `Suas configurações de avisos e lembrete (**${leadTime}**) foram atualizadas com sucesso.`,
+      primaryText: 'Voltar ao perfil',
+      onPrimary: () => navigation.goBack(),
+      secondaryText: 'Continuar ajustando',
+    });
   }
 
   return (
@@ -109,42 +111,13 @@ export default function NotificationPreferencesScreen({ navigation, route }) {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        {/* Cabeçalho escuro */}
-        <View style={styles.headerBackground}>
-          <Image
-            source={require('../../../../assets/Gravura_2.png')}
-            style={styles.topGraphic}
-            resizeMode="contain"
-          />
+        <ScreenHeader
+          navigation={navigation}
+          title="Notificações"
+          subtitle="Preferências de avisos e lembretes"
+        />
 
-          {/* Topo: Logótipo + Voltar para Meu perfil */}
-          <View style={styles.topBar}>
-            <Image
-              source={require('../../../../assets/Nutrysanicon.png')}
-              style={styles.headerLogo}
-              resizeMode="contain"
-            />
-
-            <TouchableOpacity
-              style={styles.backRow}
-              onPress={() => navigation.goBack()}
-              activeOpacity={0.7}
-            >
-              <Ionicons name="arrow-back" size={17} color="#D4B05E" />
-              <Text style={styles.backText}>Meu perfil</Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* Título e subtítulo */}
-          <Text style={styles.title}>Notificações</Text>
-          <Text style={styles.subtitle}>
-            Preferências de avisos e lembretes
-          </Text>
-        </View>
-
-        {/* Corpo principal */}
         <View style={styles.body}>
-          {/* Cartão: Canal de recebimento (sobreposto ao cabeçalho) */}
           <View style={styles.channelCard}>
             <Text style={styles.channelLabel}>CANAL DE RECEBIMENTO</Text>
 
@@ -160,7 +133,6 @@ export default function NotificationPreferencesScreen({ navigation, route }) {
             </View>
           </View>
 
-          {/* Seção: Tipos de aviso */}
           <Text style={styles.sectionTitle}>Tipos de aviso</Text>
 
           <View
@@ -188,7 +160,6 @@ export default function NotificationPreferencesScreen({ navigation, route }) {
             ))}
           </View>
 
-          {/* Seção: Lembrete de visita */}
           <Text style={styles.sectionTitle}>Lembrete de visita</Text>
 
           <TouchableOpacity
@@ -200,7 +171,6 @@ export default function NotificationPreferencesScreen({ navigation, route }) {
             <Text style={styles.leadTimeValue}>{leadTime}</Text>
           </TouchableOpacity>
 
-          {/* Botão: Salvar preferências */}
           <TouchableOpacity
             style={styles.saveButton}
             activeOpacity={0.85}
@@ -211,7 +181,6 @@ export default function NotificationPreferencesScreen({ navigation, route }) {
         </View>
       </ScrollView>
 
-      {/* Modal para escolher a antecedência */}
       <Modal
         visible={modalVisible}
         transparent
@@ -258,7 +227,6 @@ export default function NotificationPreferencesScreen({ navigation, route }) {
         </TouchableOpacity>
       </Modal>
 
-      {/* Barra de navegação inferior padronizada */}
       <BottomTabBar
         navigation={navigation}
         activeRoute="Profile"
@@ -277,51 +245,6 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingBottom: 24,
-  },
-  headerBackground: {
-    backgroundColor: '#0B343E',
-    paddingHorizontal: 22,
-    paddingTop: Platform.OS === 'ios' ? 56 : 44,
-    paddingBottom: 56,
-    overflow: 'hidden',
-  },
-  topGraphic: {
-    position: 'absolute',
-    top: -10,
-    right: -15,
-    width: width * 0.45,
-    height: 200,
-    opacity: 0.2,
-  },
-  topBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 18,
-  },
-  headerLogo: {
-    width: 155,
-    height: 44,
-  },
-  backRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  backText: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: '#D4B05E',
-  },
-  title: {
-    fontSize: 32,
-    fontWeight: 'bold',
-    color: '#FAF8F3',
-    marginBottom: 6,
-  },
-  subtitle: {
-    fontSize: 15,
-    color: '#C7D5D9',
   },
   body: {
     paddingHorizontal: 22,

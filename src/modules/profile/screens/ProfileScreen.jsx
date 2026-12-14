@@ -8,17 +8,19 @@ import {
   ScrollView,
   Dimensions,
   Platform,
-  Alert,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import { profileService } from '../services/profileService';
 import BottomTabBar from '../../../shared/components/BottomTabBar';
+import { useAppAlert } from '../../../shared/context/AlertContext';
 
 const { width } = Dimensions.get('window');
 
 export default function ProfileScreen({ navigation, route }) {
+  const { showAlert } = useAppAlert();
+
   const currentEstablishment = route?.params?.establishment || {
     id: '1',
     name: 'Dev & Code',
@@ -95,6 +97,16 @@ export default function ProfileScreen({ navigation, route }) {
         }),
     },
     {
+      id: 'generate-report',
+      icon: 'document-text-outline',
+      title: 'Gerar relatório',
+      subtitle: 'Enviar inspeção concluída ao painel web',
+      onPress: () =>
+        navigation.navigate('GenerateReport', {
+          establishment: currentEstablishment,
+        }),
+    },
+    {
       id: 'notifications',
       icon: 'notifications-outline',
       title: 'Notificações',
@@ -107,19 +119,19 @@ export default function ProfileScreen({ navigation, route }) {
   ];
 
   function handleLogout() {
-    Alert.alert('Sair da conta', 'Deseja realmente encerrar sua sessão?', [
-      { text: 'Cancelar', style: 'cancel' },
-      {
-        text: 'Sair',
-        style: 'destructive',
-        onPress: () => {
-          navigation.reset({
-            index: 0,
-            routes: [{ name: 'Login' }],
-          });
-        },
+    showAlert({
+      type: 'warning',
+      title: 'Sair da conta',
+      message: 'Deseja realmente encerrar sua sessão no **Nutrysan**?',
+      primaryText: 'Sair da conta',
+      onPrimary: () => {
+        navigation.reset({
+          index: 0,
+          routes: [{ name: 'Login' }],
+        });
       },
-    ]);
+      secondaryText: 'Cancelar',
+    });
   }
 
   return (
@@ -229,10 +241,9 @@ export default function ProfileScreen({ navigation, route }) {
 
               <TouchableOpacity
                 onPress={() =>
-                  Alert.alert(
-                    'Completar cadastro',
-                    'Preenchimento dos dados pendentes em breve.'
-                  )
+                  navigation.navigate('EditUnit', {
+                    establishment: currentEstablishment,
+                  })
                 }
                 activeOpacity={0.7}
               >
@@ -301,11 +312,12 @@ export default function ProfileScreen({ navigation, route }) {
         </View>
       </ScrollView>
 
-      {/* Barra de navegação inferior padronizada */}
+      {/* Barra de navegação inferior padronizada com foto sincronizada */}
       <BottomTabBar
         navigation={navigation}
         activeRoute="Profile"
         establishment={currentEstablishment}
+        userAvatarUri={user.avatarUri}
       />
     </View>
   );

@@ -3,61 +3,127 @@ import {
   View,
   Text,
   TouchableOpacity,
-  Image,
   StyleSheet,
   ScrollView,
-  Dimensions,
   Platform,
   ActivityIndicator,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { inspectionApiService } from '../services/inspectionApiService';
+import api from '../../../services/api';
 import BottomTabBar from '../../../shared/components/BottomTabBar';
-
-const { width } = Dimensions.get('window');
+import ScreenHeader from '../../../shared/components/ScreenHeader';
 
 export default function InspectionPreparationScreen({ navigation, route }) {
   const establishment = route?.params?.establishment || null;
 
+  const [availableTemplates, setAvailableTemplates] = useState([]);
+  const [selectedTemplateId, setSelectedTemplateId] = useState(
+    route?.params?.template?.id || route?.params?.templateId || null
+  );
   const [template, setTemplate] = useState(route?.params?.template || null);
-  const [loading, setLoading] = useState(false);
+  const [loadingList, setLoadingList] = useState(false);
+  const [loadingFull, setLoadingFull] = useState(false);
   const [starting, setStarting] = useState(false);
 
+  // 1. Carrega os checklists habilitados para o estabelecimento (ou ativos gerais)
   useEffect(() => {
     let active = true;
 
-    async function loadTemplate() {
-      if (route?.params?.template?.sections?.length) return;
+    async function loadUnitTemplates() {
+      if (route?.params?.template?.sections?.length) {
+        setAvailableTemplates([route.params.template]);
+        setSelectedTemplateId(route.params.template.id);
+        return;
+      }
+
       try {
-        setLoading(true);
-        const templates = await inspectionApiService.getActiveTemplates();
-        if (!active || !Array.isArray(templates) || !templates.length) {
-          if (active) setTemplate(null);
-          return;
+        setLoadingList(true);
+        let list = [];
+
+        if (establishment?.id) {
+          try {
+            const { data } = await api.get(
+              `/establishments/${establishment.id}/checklists`
+            );
+            const assigned = Array.isArray(data)
+              ? data.filter((item) => Number(item.assigned) === 1)
+              : [];
+            list = assigned;
+          } catch {
+            list = [];
+          }
         }
 
-        const chosen =
-          templates.find(
-            (t) => String(t.id) === String(route?.params?.templateId)
-          ) || templates[0];
+        if (!list.length) {
+          const allActive = await inspectionApiService.getActiveTemplates();
+          list = Array.isArray(allActive) ? allActive : [];
+        }
 
-        const full = await inspectionApiService.getTemplateFull(chosen.id);
+        if (!active) return;
+
+        setAvailableTemplates(list);
+
+        if (list.length > 0) {
+          const preferred =
+            list.find(
+              (t) => String(t.id) === String(route?.params?.templateId)
+            ) || list[0];
+          setSelectedTemplateId(preferred.id);
+        } else {
+          setSelectedTemplateId(null);
+          setTemplate(null);
+        }
+      } catch {
+        if (active) {
+          setAvailableTemplates([]);
+          setTemplate(null);
+        }
+      } finally {
+        if (active) setLoadingList(false);
+      }
+    }
+
+    loadUnitTemplates();
+    return () => {
+      active = false;
+    };
+  }, [establishment?.id, route?.params?.template, route?.params?.templateId]);
+
+  // 2. Carrega blocos e perguntas do checklist selecionado
+  useEffect(() => {
+    let active = true;
+
+    async function loadSelectedTemplateFull() {
+      if (!selectedTemplateId) return;
+      if (
+        route?.params?.template?.sections?.length &&
+        String(route.params.template.id) === String(selectedTemplateId)
+      ) {
+        return;
+      }
+
+      try {
+        setLoadingFull(true);
+        const full = await inspectionApiService.getTemplateFull(
+          selectedTemplateId
+        );
         if (active) {
           setTemplate(full || null);
         }
       } catch {
         if (active) setTemplate(null);
       } finally {
-        if (active) setLoading(false);
+        if (active) setLoadingFull(false);
       }
     }
 
-    loadTemplate();
+    loadSelectedTemplateFull();
     return () => {
       active = false;
     };
-  }, [route?.params?.template, route?.params?.templateId]);
+  }, [selectedTemplateId, route?.params?.template]);
 
   const sections = template?.sections || [];
   const totalQuestions = sections.reduce(
@@ -97,6 +163,8 @@ export default function InspectionPreparationScreen({ navigation, route }) {
     }
   }
 
+  const isLoading = loadingList || loadingFull;
+
   return (
     <View style={styles.root}>
       <StatusBar style="light" backgroundColor="#0B343E" />
@@ -106,39 +174,62 @@ export default function InspectionPreparationScreen({ navigation, route }) {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        {/* Cabeçalho escuro */}
-        <View style={styles.headerBackground}>
-          <Image
-            source={require('../../../../assets/Gravura_2.png')}
-            style={styles.topGraphic}
-            resizeMode="contain"
-          />
-
-          <View style={styles.topBar}>
-            <Image
-              source={require('../../../../assets/Nutrysanicon.png')}
-              style={styles.headerLogo}
-              resizeMode="contain"
-            />
-
-            <TouchableOpacity
-              style={styles.backRow}
-              onPress={() => navigation.goBack()}
-              activeOpacity={0.7}
-            >
-              <Ionicons name="chevron-back" size={16} color="#D4B05E" />
-              <Text style={styles.backText}>Inspeções</Text>
-            </TouchableOpacity>
-          </View>
-
-          <Text style={styles.kicker}>NOVA INSPEÇÃO</Text>
-          <Text style={styles.title}>
-            {establishment?.name || 'Estabelecimento'}
-          </Text>
-          <Text style={styles.subtitle}>Preparação da visita</Text>
-        </View>
+        <ScreenHeader
+          navigation={navigation}
+          kicker="NOVA INSPEÇÃO"
+          title={establishment?.name || 'Estabelecimento'}
+          subtitle="Preparação da visita"
+        />
 
         <View style={styles.body}>
+          {/* Seletor quando o estabelecimento possui checklists vinculados */}
+          {availableTemplates.length > 1 && (
+            <View style={styles.selectorSection}>
+              <Text style={styles.selectorLabel}>
+                SELECIONE O CHECKLIST DA VISITA
+              </Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.selectorChipsRow}
+              >
+                {availableTemplates.map((item) => {
+                  const isSelected =
+                    String(item.id) === String(selectedTemplateId);
+                  return (
+                    <TouchableOpacity
+                      key={item.id}
+                      style={[
+                        styles.templateChip,
+                        isSelected && styles.templateChipActive,
+                      ]}
+                      activeOpacity={0.8}
+                      onPress={() => setSelectedTemplateId(item.id)}
+                    >
+                      <Ionicons
+                        name={
+                          isSelected
+                            ? 'checkmark-circle'
+                            : 'clipboard-outline'
+                        }
+                        size={16}
+                        color={isSelected ? '#FAF8F3' : '#1E6B5C'}
+                      />
+                      <Text
+                        style={[
+                          styles.templateChipText,
+                          isSelected && styles.templateChipTextActive,
+                        ]}
+                      >
+                        {item.title}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+            </View>
+          )}
+
           {/* Card Checklist da unidade */}
           <View style={styles.summaryCard}>
             <Text style={styles.summaryKicker}>CHECKLIST DA UNIDADE</Text>
@@ -157,7 +248,7 @@ export default function InspectionPreparationScreen({ navigation, route }) {
 
           <Text style={styles.sectionTitle}>Blocos da inspeção</Text>
 
-          {loading ? (
+          {isLoading ? (
             <ActivityIndicator
               size="small"
               color="#1E6B5C"
@@ -166,7 +257,7 @@ export default function InspectionPreparationScreen({ navigation, route }) {
           ) : sections.length === 0 ? (
             <View style={styles.emptyCard}>
               <Text style={styles.emptyText}>
-                Nenhum modelo de checklist ativo disponível no momento.
+                Nenhum modelo de checklist ativo disponível para esta unidade.
               </Text>
             </View>
           ) : (
@@ -224,7 +315,6 @@ export default function InspectionPreparationScreen({ navigation, route }) {
         </View>
       </ScrollView>
 
-      {/* Barra de navegação inferior padronizada */}
       <BottomTabBar
         navigation={navigation}
         activeRoute="InspectionPreparation"
@@ -244,62 +334,51 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingBottom: 26,
   },
-  headerBackground: {
-    backgroundColor: '#0B343E',
-    paddingHorizontal: 22,
-    paddingTop: Platform.OS === 'ios' ? 56 : 44,
-    paddingBottom: 56,
-    overflow: 'hidden',
-  },
-  topGraphic: {
-    position: 'absolute',
-    top: -10,
-    right: -15,
-    width: width * 0.45,
-    height: 200,
-    opacity: 0.2,
-  },
-  topBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 16,
-  },
-  headerLogo: {
-    width: 155,
-    height: 44,
-  },
-  backRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  backText: {
-    color: '#D4B05E',
-    fontSize: 15,
-    fontWeight: '600',
-  },
-  kicker: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 1,
-    color: '#D4B05E',
-    marginBottom: 4,
-  },
-  title: {
-    fontSize: 32,
-    fontWeight: 'bold',
-    color: '#FAF8F3',
-    fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
-    marginBottom: 4,
-  },
-  subtitle: {
-    fontSize: 15,
-    color: '#C7D5D9',
-  },
   body: {
     paddingHorizontal: 22,
     marginTop: -32,
+  },
+  selectorSection: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: '#ECECE6',
+    marginBottom: 14,
+  },
+  selectorLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.8,
+    color: '#6C7D82',
+    marginBottom: 10,
+  },
+  selectorChipsRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  templateChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 12,
+    backgroundColor: '#F3F7F5',
+    borderWidth: 1,
+    borderColor: '#D6E4DE',
+  },
+  templateChipActive: {
+    backgroundColor: '#0B343E',
+    borderColor: '#0B343E',
+  },
+  templateChipText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#0B343E',
+  },
+  templateChipTextActive: {
+    color: '#FAF8F3',
   },
   summaryCard: {
     backgroundColor: '#FFFFFF',

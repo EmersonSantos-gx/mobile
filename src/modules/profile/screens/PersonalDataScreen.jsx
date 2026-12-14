@@ -7,19 +7,19 @@ import {
   Image,
   StyleSheet,
   ScrollView,
-  Dimensions,
   Platform,
-  Alert,
   KeyboardAvoidingView,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { profileService } from '../services/profileService';
 import BottomTabBar from '../../../shared/components/BottomTabBar';
-
-const { width } = Dimensions.get('window');
+import ScreenHeader from '../../../shared/components/ScreenHeader';
+import { useAppAlert } from '../../../shared/context/AlertContext';
 
 export default function PersonalDataScreen({ navigation, route }) {
+  const { showAlert } = useAppAlert();
+
   const currentEstablishment = route?.params?.establishment || {
     id: '1',
     name: 'Dev & Code',
@@ -54,10 +54,12 @@ export default function PersonalDataScreen({ navigation, route }) {
 
   async function handleSaveChanges() {
     if (!fullName.trim() || !email.trim()) {
-      Alert.alert(
-        'Campos obrigatórios',
-        'Preencha pelo menos o nome completo e o e-mail.'
-      );
+      showAlert({
+        type: 'warning',
+        title: 'Campos obrigatórios',
+        message: 'Preencha pelo menos o **nome completo** e o **e-mail**.',
+        primaryText: 'Entendi',
+      });
       return;
     }
 
@@ -71,15 +73,21 @@ export default function PersonalDataScreen({ navigation, route }) {
         avatarUri,
       });
 
-      Alert.alert(
-        'Alterações salvas',
-        'Seus dados e sua foto de perfil foram atualizados com sucesso.'
-      );
-    } catch (error) {
-      Alert.alert(
-        'Erro ao salvar',
-        'Não foi possível salvar as alterações agora. Tente novamente.'
-      );
+      showAlert({
+        type: 'success',
+        title: 'Alterações salvas',
+        message: `Os dados de **${fullName.trim()}** foram atualizados com sucesso.`,
+        primaryText: 'Voltar ao perfil',
+        onPrimary: () => navigation.goBack(),
+        secondaryText: 'Continuar editando',
+      });
+    } catch {
+      showAlert({
+        type: 'error',
+        title: 'Erro ao salvar',
+        message: 'Não foi possível salvar as alterações agora. Tente novamente.',
+        primaryText: 'Fechar',
+      });
     }
   }
 
@@ -97,42 +105,13 @@ export default function PersonalDataScreen({ navigation, route }) {
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
-          {/* Cabeçalho escuro */}
-          <View style={styles.headerBackground}>
-            <Image
-              source={require('../../../../assets/Gravura_2.png')}
-              style={styles.topGraphic}
-              resizeMode="contain"
-            />
+          <ScreenHeader
+            navigation={navigation}
+            title="Dados pessoais e profissionais"
+            subtitle="Identificação, contato e atuação profissional"
+          />
 
-            {/* Topo: Logótipo + Voltar para Meu perfil */}
-            <View style={styles.topBar}>
-              <Image
-                source={require('../../../../assets/Nutrysanicon.png')}
-                style={styles.headerLogo}
-                resizeMode="contain"
-              />
-
-              <TouchableOpacity
-                style={styles.backRow}
-                onPress={() => navigation.goBack()}
-                activeOpacity={0.7}
-              >
-                <Ionicons name="arrow-back" size={17} color="#D4B05E" />
-                <Text style={styles.backText}>Meu perfil</Text>
-              </TouchableOpacity>
-            </View>
-
-            {/* Título e subtítulo */}
-            <Text style={styles.title}>Dados pessoais e profissionais</Text>
-            <Text style={styles.subtitle}>
-              Identificação, contato e atuação profissional
-            </Text>
-          </View>
-
-          {/* Corpo principal */}
           <View style={styles.body}>
-            {/* Cartão da fotografia de perfil */}
             <View style={styles.photoCard}>
               <View style={styles.avatarContainer}>
                 <TouchableOpacity
@@ -171,7 +150,6 @@ export default function PersonalDataScreen({ navigation, route }) {
               </TouchableOpacity>
             </View>
 
-            {/* Secção: Dados pessoais */}
             <Text style={styles.sectionTitle}>Dados pessoais</Text>
 
             <View style={styles.formCard}>
@@ -206,7 +184,6 @@ export default function PersonalDataScreen({ navigation, route }) {
               />
             </View>
 
-            {/* Secção: Atuação profissional */}
             <Text style={styles.sectionTitle}>Atuação profissional</Text>
 
             <View style={styles.formCard}>
@@ -229,7 +206,6 @@ export default function PersonalDataScreen({ navigation, route }) {
               />
             </View>
 
-            {/* Botão: Salvar alterações */}
             <TouchableOpacity
               style={styles.saveButton}
               activeOpacity={0.85}
@@ -241,7 +217,6 @@ export default function PersonalDataScreen({ navigation, route }) {
         </ScrollView>
       </KeyboardAvoidingView>
 
-      {/* Barra de navegação inferior padronizada */}
       <BottomTabBar
         navigation={navigation}
         activeRoute="Profile"
@@ -263,51 +238,6 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingBottom: 24,
-  },
-  headerBackground: {
-    backgroundColor: '#0B343E',
-    paddingHorizontal: 22,
-    paddingTop: Platform.OS === 'ios' ? 56 : 44,
-    paddingBottom: 56,
-    overflow: 'hidden',
-  },
-  topGraphic: {
-    position: 'absolute',
-    top: -10,
-    right: -15,
-    width: width * 0.45,
-    height: 200,
-    opacity: 0.2,
-  },
-  topBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 18,
-  },
-  headerLogo: {
-    width: 155,
-    height: 44,
-  },
-  backRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  backText: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: '#D4B05E',
-  },
-  title: {
-    fontSize: 28,
-    fontWeight: 'bold',
-    color: '#FAF8F3',
-    marginBottom: 6,
-  },
-  subtitle: {
-    fontSize: 15,
-    color: '#C7D5D9',
   },
   body: {
     paddingHorizontal: 22,

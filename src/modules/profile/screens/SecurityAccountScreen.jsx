@@ -6,14 +6,15 @@ import {
   TouchableOpacity,
   StyleSheet,
   ScrollView,
-  Platform,
-  Alert,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { Ionicons } from '@expo/vector-icons';
 import BottomTabBar from '../../../shared/components/BottomTabBar';
+import ScreenHeader from '../../../shared/components/ScreenHeader';
+import { useAppAlert } from '../../../shared/context/AlertContext';
 
 export default function SecurityAccountScreen({ navigation, route }) {
+  const { showAlert } = useAppAlert();
+
   const establishment = route?.params?.establishment || {
     id: '1',
     name: 'Dev & Code',
@@ -26,22 +27,43 @@ export default function SecurityAccountScreen({ navigation, route }) {
 
   function handleChangePassword() {
     if (!currentPassword || !newPassword || !confirmPassword) {
-      Alert.alert('Atenção', 'Preencha todos os campos de senha.');
+      showAlert({
+        type: 'warning',
+        title: 'Campos obrigatórios',
+        message: 'Preencha todos os campos de senha antes de continuar.',
+        primaryText: 'Entendi',
+      });
       return;
     }
     if (newPassword.length < 6) {
-      Alert.alert('Atenção', 'A nova senha deve ter pelo menos 6 caracteres.');
+      showAlert({
+        type: 'warning',
+        title: 'Senha curta',
+        message: 'A nova senha deve ter pelo menos **6 caracteres**.',
+        primaryText: 'Entendi',
+      });
       return;
     }
     if (newPassword !== confirmPassword) {
-      Alert.alert('Atenção', 'A confirmação da senha não confere.');
+      showAlert({
+        type: 'warning',
+        title: 'Senhas diferentes',
+        message: 'A confirmação da senha não confere com a **nova senha**.',
+        primaryText: 'Corrigir',
+      });
       return;
     }
 
     setCurrentPassword('');
     setNewPassword('');
     setConfirmPassword('');
-    Alert.alert('Senha atualizada', 'Sua senha de acesso foi alterada.');
+    showAlert({
+      type: 'success',
+      title: 'Senha atualizada',
+      message: 'Sua senha de acesso ao aplicativo foi alterada com sucesso.',
+      primaryText: 'Voltar ao perfil',
+      onPrimary: () => navigation.goBack(),
+    });
   }
 
   return (
@@ -54,18 +76,12 @@ export default function SecurityAccountScreen({ navigation, route }) {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        <View style={styles.header}>
-          <TouchableOpacity
-            style={styles.backRow}
-            onPress={() => navigation.goBack()}
-            activeOpacity={0.7}
-          >
-            <Ionicons name="arrow-back" size={18} color="#D4B05E" />
-            <Text style={styles.backText}>Meu perfil</Text>
-          </TouchableOpacity>
-          <Text style={styles.title}>Segurança e senha</Text>
-          <Text style={styles.subtitle}>Gerenciar o acesso à conta</Text>
-        </View>
+        <ScreenHeader
+          navigation={navigation}
+          title="Segurança e senha"
+          subtitle="Gerenciar o acesso à conta"
+          bottomPadding={34}
+        />
 
         <View style={styles.card}>
           <Text style={styles.label}>Senha atual</Text>
@@ -108,7 +124,6 @@ export default function SecurityAccountScreen({ navigation, route }) {
         </View>
       </ScrollView>
 
-      {/* Barra de navegação inferior padronizada */}
       <BottomTabBar
         navigation={navigation}
         activeRoute="Profile"
@@ -127,34 +142,6 @@ const styles = StyleSheet.create({
   },
   content: {
     paddingBottom: 28,
-  },
-  header: {
-    backgroundColor: '#0B343E',
-    paddingHorizontal: 22,
-    paddingTop: Platform.OS === 'ios' ? 56 : 44,
-    paddingBottom: 34,
-  },
-  backRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginBottom: 12,
-    alignSelf: 'flex-start',
-  },
-  backText: {
-    color: '#D4B05E',
-    fontSize: 15,
-    fontWeight: '600',
-  },
-  title: {
-    color: '#FAF8F3',
-    fontSize: 28,
-    fontWeight: 'bold',
-  },
-  subtitle: {
-    color: '#C7D5D9',
-    fontSize: 14,
-    marginTop: 4,
   },
   card: {
     backgroundColor: '#FFFFFF',

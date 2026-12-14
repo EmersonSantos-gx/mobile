@@ -6,7 +6,6 @@ import {
   Image,
   StyleSheet,
   ScrollView,
-  Dimensions,
   Platform,
   Alert,
   Linking,
@@ -14,8 +13,7 @@ import {
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import BottomTabBar from '../../../shared/components/BottomTabBar';
-
-const { width } = Dimensions.get('window');
+import ScreenHeader from '../../../shared/components/ScreenHeader';
 
 const DEVELOPER_INFO = {
   brand: 'GxDev',
@@ -42,7 +40,7 @@ export default function DeveloperScreen({ navigation, route }) {
       } else {
         Alert.alert(fallbackTitle, url);
       }
-    } catch (error) {
+    } catch {
       Alert.alert(fallbackTitle, url);
     }
   }
@@ -56,38 +54,13 @@ export default function DeveloperScreen({ navigation, route }) {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        {/* Cabeçalho escuro */}
-        <View style={styles.headerBackground}>
-          <Image
-            source={require('../../../../assets/Gravura_2.png')}
-            style={styles.topGraphic}
-            resizeMode="contain"
-          />
+        <ScreenHeader
+          navigation={navigation}
+          title="Desenvolvedor"
+          subtitle="Créditos e canais de contato"
+        />
 
-          <View style={styles.topBar}>
-            <Image
-              source={require('../../../../assets/Nutrysanicon.png')}
-              style={styles.headerLogo}
-              resizeMode="contain"
-            />
-
-            <TouchableOpacity
-              style={styles.backRow}
-              onPress={() => navigation.goBack()}
-              activeOpacity={0.7}
-            >
-              <Ionicons name="arrow-back" size={17} color="#D4B05E" />
-              <Text style={styles.backText}>Meu perfil</Text>
-            </TouchableOpacity>
-          </View>
-
-          <Text style={styles.title}>Desenvolvedor</Text>
-          <Text style={styles.subtitle}>Créditos e canais de contato</Text>
-        </View>
-
-        {/* Corpo */}
         <View style={styles.body}>
-          {/* Cartão principal com emblema */}
           <View style={styles.creditCard}>
             <Image
               source={require('../../../../assets/falcao.png')}
@@ -103,7 +76,6 @@ export default function DeveloperScreen({ navigation, route }) {
             <Text style={styles.authorName}>{DEVELOPER_INFO.author}</Text>
           </View>
 
-          {/* Seção Contato do desenvolvedor */}
           <Text style={styles.sectionTitle}>Contato do desenvolvedor</Text>
 
           <TouchableOpacity
@@ -163,7 +135,6 @@ export default function DeveloperScreen({ navigation, route }) {
         </View>
       </ScrollView>
 
-      {/* Barra de navegação inferior padronizada */}
       <BottomTabBar
         navigation={navigation}
         activeRoute="Profile"
@@ -182,51 +153,6 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingBottom: 24,
-  },
-  headerBackground: {
-    backgroundColor: '#0B343E',
-    paddingHorizontal: 22,
-    paddingTop: Platform.OS === 'ios' ? 56 : 44,
-    paddingBottom: 56,
-    overflow: 'hidden',
-  },
-  topGraphic: {
-    position: 'absolute',
-    top: -10,
-    right: -15,
-    width: width * 0.45,
-    height: 200,
-    opacity: 0.2,
-  },
-  topBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 18,
-  },
-  headerLogo: {
-    width: 155,
-    height: 44,
-  },
-  backRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  backText: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: '#D4B05E',
-  },
-  title: {
-    fontSize: 28,
-    fontWeight: 'bold',
-    color: '#FAF8F3',
-    marginBottom: 6,
-  },
-  subtitle: {
-    fontSize: 15,
-    color: '#C7D5D9',
   },
   body: {
     paddingHorizontal: 22,
