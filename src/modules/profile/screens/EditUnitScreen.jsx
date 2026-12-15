@@ -6,145 +6,218 @@ import {
   TouchableOpacity,
   StyleSheet,
   ScrollView,
-  Platform,
-  Alert,
-  Modal,
+  ActivityIndicator,
   KeyboardAvoidingView,
+  Platform,
+  Modal,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
-import BottomTabBar from '../../../shared/components/BottomTabBar';
 import ScreenHeader from '../../../shared/components/ScreenHeader';
+import { useAppAlert } from '../../../shared/context/AlertContext';
+import api from '../../../services/api';
 
-const SEGMENTS = [
+const SEGMENT_OPTIONS = [
   'Restaurante',
-  'Bistrô',
+  'Padaria / Confeitaria',
   'Cafeteria',
-  'Padaria',
-  'Lanchonete',
-  'Cozinha Industrial',
+  'Lanchonete / Fast-food',
+  'Açougue / Peixaria',
+  'Supermercado / Mercearia',
+  'Cozinha Industrial / Catering',
+  'Indústria de Alimentos',
+  'Outro',
 ];
 
-const UFS = [
+const UF_OPTIONS = [
   'AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO',
   'MA', 'MT', 'MS', 'MG', 'PA', 'PB', 'PR', 'PE', 'PI',
   'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO',
 ];
 
-function splitStreetAndNumber(rawStreet) {
-  if (!rawStreet) return { streetName: '', number: '' };
-  const parts = String(rawStreet).split(',');
-  if (parts.length > 1) {
-    return {
-      streetName: parts[0].trim(),
-      number: parts.slice(1).join(',').trim(),
-    };
+function formatCnpj(value) {
+  const digits = String(value || '').replace(/\D/g, '').slice(0, 14);
+  return digits
+    .replace(/^(\d{2})(\d)/, '$1.$2')
+    .replace(/^(\d{2})\.(\d{3})(\d)/, '$1.$2.$3')
+    .replace(/\.(\d{3})(\d)/, '.$1/$2')
+    .replace(/(\d{4})(\d)/, '$1-$2');
+}
+
+function formatCep(value) {
+  const digits = String(value || '').replace(/\D/g, '').slice(0, 8);
+  return digits.replace(/^(\d{5})(\d)/, '$1-$2');
+}
+
+function formatPhone(value) {
+  const digits = String(value || '').replace(/\D/g, '').slice(0, 11);
+  if (digits.length <= 10) {
+    return digits
+      .replace(/^(\d{2})(\d)/, '($1) $2')
+      .replace(/(\d{4})(\d)/, '$1-$2');
   }
-  return { streetName: rawStreet.trim(), number: '' };
+  return digits
+    .replace(/^(\d{2})(\d)/, '($1) $2')
+    .replace(/(\d{5})(\d)/, '$1-$2');
 }
 
 export default function EditUnitScreen({ navigation, route }) {
-  const unit = route?.params?.establishment || {
-    id: '1',
-    name: 'Dev & Code',
-    corporateName: 'Dev & Code Alimentos Ltda.',
-    cnpj: '00.000.000/0001-00',
-    cnae: '5611-2/01',
-    type: 'Restaurante',
-    street: 'Rua das Palmeiras, 120',
-    neighborhood: 'Pajuçara',
-    city: 'Maceió',
-    uf: 'AL',
-    cep: '57030-000',
-    responsibleName: 'Mariana Costa',
-    whatsapp: '(82) 9 0000-0000',
-    phone: '',
-    email: 'contato@devcode.example',
-    conformity: 86,
-  };
+  const { showAlert } = useAppAlert();
+  const unit = route?.params?.establishment || {};
 
-  const parsedAddress = splitStreetAndNumber(unit.street);
-
-  const [tradeName, setTradeName] = useState(unit.name || unit.trade_name || '');
-  const [segment, setSegment] = useState(unit.type || unit.segment || 'Restaurante');
+  const [tradeName, setTradeName] = useState(
+    unit.trade_name || unit.name || ''
+  );
   const [corporateName, setCorporateName] = useState(
-    unit.corporateName || unit.corporate_name || ''
+    unit.corporate_name || unit.corporateName || ''
   );
-  const [cnpj, setCnpj] = useState(unit.cnpj || '');
+  const [cnpj, setCnpj] = useState(formatCnpj(unit.cnpj || ''));
   const [cnae, setCnae] = useState(unit.cnae || '');
-
-  const [cep, setCep] = useState(unit.cep || '');
-  const [neighborhood, setNeighborhood] = useState(unit.neighborhood || '');
-  const [street, setStreet] = useState(parsedAddress.streetName);
-  const [streetNumber, setStreetNumber] = useState(
-    unit.streetNumber || parsedAddress.number
+  const [segment, setSegment] = useState(
+    unit.segment || unit.type || 'Restaurante'
   );
+
+  const [cep, setCep] = useState(formatCep(unit.cep || ''));
+  const [street, setStreet] = useState(unit.street || '');
+  const [neighborhood, setNeighborhood] = useState(unit.neighborhood || '');
   const [city, setCity] = useState(unit.city || '');
-  const [uf, setUf] = useState(unit.uf || 'AL');
+  const [uf, setUf] = useState((unit.uf || 'AL').toUpperCase());
 
   const [responsibleName, setResponsibleName] = useState(
-    unit.responsibleName || unit.responsible_name || ''
+    unit.responsible_name || unit.responsibleName || ''
   );
-  const [whatsapp, setWhatsapp] = useState(unit.whatsapp || '');
-  const [phone, setPhone] = useState(unit.phone || '');
-  const [email, setEmail] = useState(unit.email || '');
+  const [whatsapp, setWhatsapp] = useState(
+    formatPhone(unit.whatsapp || unit.phone || '')
+  );
 
-  const [segmentModalVisible, setSegmentModalVisible] = useState(false);
-  const [ufModalVisible, setUfModalVisible] = useState(false);
+  const [loadingCep, setLoadingCep] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [segmentModalOpen, setSegmentModalOpen] = useState(false);
+  const [ufModalOpen, setUfModalOpen] = useState(false);
 
-  const subtitleText = [
-    segment,
-    [neighborhood, city ? `${city}${uf ? ` — ${uf}` : ''}` : null]
-      .filter(Boolean)
-      .join(', '),
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  async function lookupCep(cepDigits) {
+    if (cepDigits.length !== 8) return;
+    try {
+      setLoadingCep(true);
+      const response = await fetch(
+        `https://viacep.com.br/ws/${cepDigits}/json/`
+      );
+      const data = await response.json();
 
-  function handleSaveChanges() {
+      if (data?.erro) {
+        showAlert({
+          type: 'warning',
+          title: 'CEP não encontrado',
+          message:
+            'Não localizamos esse CEP na base dos Correios. Confira os dígitos ou preencha o endereço manualmente.',
+          primaryText: 'Entendi',
+        });
+        return;
+      }
+
+      if (data.logradouro) setStreet(data.logradouro);
+      if (data.bairro) setNeighborhood(data.bairro);
+      if (data.localidade) setCity(data.localidade);
+      if (data.uf) setUf(String(data.uf).toUpperCase());
+    } catch {
+      showAlert({
+        type: 'error',
+        title: 'Falha ao consultar CEP',
+        message:
+          'Sem resposta do serviço de CEP no momento. Preencha o endereço manualmente.',
+        primaryText: 'OK',
+      });
+    } finally {
+      setLoadingCep(false);
+    }
+  }
+
+  function handleCepChange(text) {
+    const formatted = formatCep(text);
+    setCep(formatted);
+    const digits = formatted.replace(/\D/g, '');
+    if (digits.length === 8) {
+      lookupCep(digits);
+    }
+  }
+
+  async function handleSave() {
     if (!tradeName.trim()) {
-      Alert.alert('Campo obrigatório', 'Informe o nome fantasia da unidade.');
+      showAlert({
+        type: 'warning',
+        title: 'Nome obrigatório',
+        message: 'Informe o nome fantasia da unidade antes de salvar.',
+        primaryText: 'Corrigir',
+      });
       return;
     }
 
-    const fullStreet = streetNumber.trim()
-      ? `${street.trim()}, ${streetNumber.trim()}`
-      : street.trim();
+    if (!unit?.id) {
+      showAlert({
+        type: 'error',
+        title: 'Unidade inválida',
+        message: 'Não foi possível identificar o registro da unidade.',
+        primaryText: 'Voltar',
+        onPrimary: () => navigation.goBack(),
+      });
+      return;
+    }
 
-    const updatedUnit = {
-      ...unit,
-      name: tradeName.trim(),
-      trade_name: tradeName.trim(),
-      type: segment,
-      segment,
-      corporateName: corporateName.trim(),
-      corporate_name: corporateName.trim(),
-      cnpj: cnpj.trim(),
-      cnae: cnae.trim(),
-      cep: cep.trim(),
-      neighborhood: neighborhood.trim(),
-      street: fullStreet,
-      streetNumber: streetNumber.trim(),
-      city: city.trim(),
-      uf,
-      responsibleName: responsibleName.trim(),
-      responsible_name: responsibleName.trim(),
-      whatsapp: whatsapp.trim(),
-      phone: phone.trim(),
-      email: email.trim(),
-    };
+    try {
+      setSaving(true);
+      const payload = {
+        trade_name: tradeName.trim(),
+        corporate_name: corporateName.trim() || null,
+        cnpj: cnpj.trim() || null,
+        cnae: cnae.trim() || null,
+        segment: segment || 'Restaurante',
+        cep: cep.trim() || null,
+        street: street.trim() || null,
+        neighborhood: neighborhood.trim() || null,
+        city: city.trim() || null,
+        uf: uf ? uf.trim().toUpperCase() : null,
+        responsible_name: responsibleName.trim() || null,
+        whatsapp: whatsapp.trim() || null,
+        phone: whatsapp.trim() || null,
+      };
 
-    Alert.alert(
-      'Alterações salvas',
-      'Os dados da unidade foram atualizados com sucesso.',
-      [
-        {
-          text: 'OK',
-          onPress: () =>
-            navigation.navigate('UnitDetails', { establishment: updatedUnit }),
-        },
-      ]
-    );
+      const { data } = await api.put(`/establishments/${unit.id}`, payload);
+
+      const updatedEstablishment = {
+        ...unit,
+        ...data,
+        id: String(data?.id || unit.id),
+        name: data?.trade_name || payload.trade_name,
+        trade_name: data?.trade_name || payload.trade_name,
+        type: data?.segment || payload.segment,
+        segment: data?.segment || payload.segment,
+        corporateName: data?.corporate_name || payload.corporate_name || '',
+        responsibleName:
+          data?.responsible_name || payload.responsible_name || '',
+      };
+
+      showAlert({
+        type: 'success',
+        title: 'Unidade atualizada',
+        message: `As alterações de **${updatedEstablishment.name}** foram salvas com sucesso.`,
+        primaryText: 'Concluir',
+        onPrimary: () =>
+          navigation.navigate('ProfileEstablishments', {
+            establishment: updatedEstablishment,
+          }),
+      });
+    } catch (error) {
+      showAlert({
+        type: 'error',
+        title: 'Erro ao salvar alterações',
+        message:
+          error.response?.data?.message ||
+          'Não foi possível atualizar os dados da unidade. Tente novamente.',
+        primaryText: 'Entendi',
+      });
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -152,7 +225,7 @@ export default function EditUnitScreen({ navigation, route }) {
       <StatusBar style="light" backgroundColor="#0B343E" />
 
       <KeyboardAvoidingView
-        style={styles.flex}
+        style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <ScrollView
@@ -161,356 +234,283 @@ export default function EditUnitScreen({ navigation, route }) {
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
-          {/* Cabeçalho padronizado com botão quadrado arredondado */}
           <ScreenHeader
             navigation={navigation}
-            kicker={(tradeName || 'UNIDADE').toUpperCase()}
-            title="Editar dados da unidade"
-            subtitle={subtitleText}
+            kicker="CADASTRO DA UNIDADE"
+            title="Editar unidade"
+            subtitle="Atualize os dados cadastrais, endereço via CEP e responsável"
           />
 
           <View style={styles.body}>
-            {/* Cartão 1: Dados da empresa */}
+            {/* Bloco 1: Identificação */}
             <View style={styles.card}>
-              <View style={styles.cardHeaderRow}>
-                <View style={styles.cardIconBox}>
-                  <Ionicons
-                    name="storefront-outline"
-                    size={20}
-                    color="#1E6B5C"
-                  />
-                </View>
-                <Text style={styles.cardTitle}>Dados da empresa</Text>
-              </View>
+              <Text style={styles.cardTitle}>Identificação do estabelecimento</Text>
 
-              <View style={styles.twoColRow}>
-                <View style={styles.colHalf}>
-                  <Text style={styles.inputLabel}>Nome fantasia</Text>
-                  <TextInput
-                    style={styles.input}
-                    value={tradeName}
-                    onChangeText={setTradeName}
-                    placeholder="Nome fantasia"
-                    placeholderTextColor="#7A8A8F"
-                  />
-                </View>
+              <Text style={styles.label}>Nome fantasia *</Text>
+              <TextInput
+                style={styles.input}
+                value={tradeName}
+                onChangeText={setTradeName}
+                placeholder="Ex.: Restaurante Sabor do Mar"
+                placeholderTextColor="#8B999E"
+              />
 
-                <View style={styles.colHalf}>
-                  <Text style={styles.inputLabel}>Segmento</Text>
-                  <TouchableOpacity
-                    style={styles.selectBox}
-                    activeOpacity={0.75}
-                    onPress={() => setSegmentModalVisible(true)}
-                  >
-                    <Text style={styles.selectText} numberOfLines={1}>
-                      {segment}
-                    </Text>
-                    <Ionicons name="chevron-down" size={18} color="#4F6066" />
-                  </TouchableOpacity>
-                </View>
-              </View>
-
-              <Text style={styles.inputLabel}>Razão social</Text>
+              <Text style={styles.label}>Razão social</Text>
               <TextInput
                 style={styles.input}
                 value={corporateName}
                 onChangeText={setCorporateName}
-                placeholder="Razão social da empresa"
-                placeholderTextColor="#7A8A8F"
+                placeholder="Ex.: Sabor do Mar Alimentos Ltda."
+                placeholderTextColor="#8B999E"
               />
 
-              <View style={[styles.twoColRow, { marginBottom: 0 }]}>
-                <View style={{ flex: 1.25 }}>
-                  <Text style={styles.inputLabel}>CNPJ</Text>
-                  <TextInput
-                    style={[styles.input, styles.lastInput]}
-                    value={cnpj}
-                    onChangeText={setCnpj}
-                    placeholder="00.000.000/0001-00"
-                    placeholderTextColor="#7A8A8F"
-                    keyboardType="numeric"
-                  />
-                </View>
+              <Text style={styles.label}>CNPJ</Text>
+              <TextInput
+                style={styles.input}
+                value={cnpj}
+                onChangeText={(t) => setCnpj(formatCnpj(t))}
+                keyboardType="numeric"
+                placeholder="00.000.000/0001-00"
+                placeholderTextColor="#8B999E"
+              />
 
-                <View style={{ flex: 0.95 }}>
-                  <Text style={styles.inputLabel}>CNAE principal</Text>
-                  <TextInput
-                    style={[styles.input, styles.lastInput]}
-                    value={cnae}
-                    onChangeText={setCnae}
-                    placeholder="5611-2/01"
-                    placeholderTextColor="#7A8A8F"
-                  />
-                </View>
-              </View>
+              <Text style={styles.label}>Segmento / Categoria</Text>
+              <TouchableOpacity
+                style={styles.selectInput}
+                activeOpacity={0.75}
+                onPress={() => setSegmentModalOpen(true)}
+              >
+                <Text style={styles.selectText}>{segment}</Text>
+                <Ionicons name="chevron-down" size={18} color="#5B6E74" />
+              </TouchableOpacity>
+
+              <Text style={styles.label}>CNAE principal</Text>
+              <TextInput
+                style={styles.input}
+                value={cnae}
+                onChangeText={setCnae}
+                placeholder="Ex.: 5611-2/01"
+                placeholderTextColor="#8B999E"
+              />
             </View>
 
-            {/* Cartão 2: Endereço */}
+            {/* Bloco 2: Endereço com ApiCEP (ViaCEP) */}
             <View style={styles.card}>
-              <View style={styles.cardHeaderRow}>
-                <View style={styles.cardIconBox}>
-                  <Ionicons
-                    name="location-outline"
-                    size={20}
-                    color="#1E6B5C"
-                  />
-                </View>
+              <View style={styles.cardTitleRow}>
                 <Text style={styles.cardTitle}>Endereço</Text>
+                {loadingCep && (
+                  <View style={styles.cepLoadingBadge}>
+                    <ActivityIndicator size="small" color="#1E6B5C" />
+                    <Text style={styles.cepLoadingText}>Buscando CEP...</Text>
+                  </View>
+                )}
               </View>
 
-              <View style={styles.twoColRow}>
-                <View style={{ flex: 0.9 }}>
-                  <Text style={styles.inputLabel}>CEP</Text>
-                  <TextInput
-                    style={styles.input}
-                    value={cep}
-                    onChangeText={setCep}
-                    placeholder="00000-000"
-                    placeholderTextColor="#7A8A8F"
-                    keyboardType="numeric"
-                  />
-                </View>
-
-                <View style={{ flex: 1.3 }}>
-                  <Text style={styles.inputLabel}>Bairro</Text>
-                  <TextInput
-                    style={styles.input}
-                    value={neighborhood}
-                    onChangeText={setNeighborhood}
-                    placeholder="Bairro"
-                    placeholderTextColor="#7A8A8F"
-                  />
-                </View>
+              <Text style={styles.label}>CEP (preenchimento automático)</Text>
+              <View style={styles.cepRow}>
+                <TextInput
+                  style={[styles.input, { flex: 1, marginBottom: 0 }]}
+                  value={cep}
+                  onChangeText={handleCepChange}
+                  keyboardType="numeric"
+                  maxLength={9}
+                  placeholder="57000-000"
+                  placeholderTextColor="#8B999E"
+                />
+                <TouchableOpacity
+                  style={styles.cepSearchBtn}
+                  activeOpacity={0.8}
+                  disabled={loadingCep}
+                  onPress={() => lookupCep(cep.replace(/\D/g, ''))}
+                >
+                  <Ionicons name="search" size={18} color="#D4B05E" />
+                </TouchableOpacity>
               </View>
 
-              <View style={styles.twoColRow}>
-                <View style={{ flex: 1.55 }}>
-                  <Text style={styles.inputLabel}>Logradouro</Text>
+              <Text style={styles.label}>Logradouro e número</Text>
+              <TextInput
+                style={styles.input}
+                value={street}
+                onChangeText={setStreet}
+                placeholder="Rua, avenida, número"
+                placeholderTextColor="#8B999E"
+              />
+
+              <Text style={styles.label}>Bairro</Text>
+              <TextInput
+                style={styles.input}
+                value={neighborhood}
+                onChangeText={setNeighborhood}
+                placeholder="Bairro"
+                placeholderTextColor="#8B999E"
+              />
+
+              <View style={styles.rowTwoCols}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.label}>Cidade</Text>
                   <TextInput
                     style={styles.input}
-                    value={street}
-                    onChangeText={setStreet}
-                    placeholder="Rua / Avenida"
-                    placeholderTextColor="#7A8A8F"
-                  />
-                </View>
-
-                <View style={{ flex: 0.65 }}>
-                  <Text style={styles.inputLabel}>Número</Text>
-                  <TextInput
-                    style={styles.input}
-                    value={streetNumber}
-                    onChangeText={setStreetNumber}
-                    placeholder="Nº"
-                    placeholderTextColor="#7A8A8F"
-                  />
-                </View>
-              </View>
-
-              <View style={[styles.twoColRow, { marginBottom: 0 }]}>
-                <View style={{ flex: 1.55 }}>
-                  <Text style={styles.inputLabel}>Cidade</Text>
-                  <TextInput
-                    style={[styles.input, styles.lastInput]}
                     value={city}
                     onChangeText={setCity}
-                    placeholder="Cidade"
-                    placeholderTextColor="#7A8A8F"
+                    placeholder="Maceió"
+                    placeholderTextColor="#8B999E"
                   />
                 </View>
 
-                <View style={{ flex: 0.65 }}>
-                  <Text style={styles.inputLabel}>UF</Text>
+                <View style={{ width: 88 }}>
+                  <Text style={styles.label}>UF</Text>
                   <TouchableOpacity
-                    style={styles.selectBox}
+                    style={styles.selectInput}
                     activeOpacity={0.75}
-                    onPress={() => setUfModalVisible(true)}
+                    onPress={() => setUfModalOpen(true)}
                   >
-                    <Text style={styles.selectText}>{uf}</Text>
-                    <Ionicons name="chevron-down" size={16} color="#4F6066" />
+                    <Text style={styles.selectText}>{uf || 'AL'}</Text>
+                    <Ionicons name="chevron-down" size={16} color="#5B6E74" />
                   </TouchableOpacity>
                 </View>
               </View>
             </View>
 
-            {/* Cartão 3: Responsável e contato */}
+            {/* Bloco 3: Responsável */}
             <View style={styles.card}>
-              <View style={styles.cardHeaderRow}>
-                <View style={styles.cardIconBox}>
-                  <Ionicons name="person-outline" size={20} color="#1E6B5C" />
-                </View>
-                <Text style={styles.cardTitle}>Responsável e contato</Text>
-              </View>
+              <Text style={styles.cardTitle}>Responsável na unidade</Text>
 
-              <Text style={styles.inputLabel}>Nome do responsável</Text>
+              <Text style={styles.label}>Nome do responsável</Text>
               <TextInput
                 style={styles.input}
                 value={responsibleName}
                 onChangeText={setResponsibleName}
-                placeholder="Nome completo do responsável"
-                placeholderTextColor="#7A8A8F"
+                placeholder="Nome completo"
+                placeholderTextColor="#8B999E"
               />
 
-              <View style={styles.twoColRow}>
-                <View style={styles.colHalf}>
-                  <Text style={styles.inputLabel}>WhatsApp</Text>
-                  <TextInput
-                    style={styles.input}
-                    value={whatsapp}
-                    onChangeText={setWhatsapp}
-                    placeholder="(00) 0 0000-0000"
-                    placeholderTextColor="#7A8A8F"
-                    keyboardType="phone-pad"
-                  />
-                </View>
-
-                <View style={styles.colHalf}>
-                  <Text style={styles.inputLabel}>Telefone (opcional)</Text>
-                  <TextInput
-                    style={styles.input}
-                    value={phone}
-                    onChangeText={setPhone}
-                    placeholder="(00) 0000-0000"
-                    placeholderTextColor="#7A8A8F"
-                    keyboardType="phone-pad"
-                  />
-                </View>
-              </View>
-
-              <Text style={styles.inputLabel}>E-mail do estabelecimento</Text>
+              <Text style={styles.label}>WhatsApp / Telefone</Text>
               <TextInput
-                style={[styles.input, styles.lastInput]}
-                value={email}
-                onChangeText={setEmail}
-                placeholder="contato@unidade.com.br"
-                placeholderTextColor="#7A8A8F"
-                keyboardType="email-address"
-                autoCapitalize="none"
+                style={[styles.input, { marginBottom: 0 }]}
+                value={whatsapp}
+                onChangeText={(t) => setWhatsapp(formatPhone(t))}
+                keyboardType="phone-pad"
+                placeholder="(82) 9 0000-0000"
+                placeholderTextColor="#8B999E"
               />
             </View>
 
-            {/* Botões de rodapé: Cancelar e Salvar alterações */}
-            <View style={styles.actionsRow}>
-              <TouchableOpacity
-                style={styles.cancelButton}
-                activeOpacity={0.8}
-                onPress={() => navigation.goBack()}
-              >
-                <Text style={styles.cancelButtonText}>Cancelar</Text>
-              </TouchableOpacity>
+            {/* Botões de Ação */}
+            <TouchableOpacity
+              style={[styles.saveBtn, saving && { opacity: 0.7 }]}
+              activeOpacity={0.85}
+              disabled={saving}
+              onPress={handleSave}
+            >
+              {saving ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : (
+                <>
+                  <Ionicons
+                    name="checkmark-circle-outline"
+                    size={20}
+                    color="#D4B05E"
+                  />
+                  <Text style={styles.saveBtnText}>Salvar alterações</Text>
+                </>
+              )}
+            </TouchableOpacity>
 
-              <TouchableOpacity
-                style={styles.saveButton}
-                activeOpacity={0.85}
-                onPress={handleSaveChanges}
-              >
-                <Ionicons name="checkmark" size={20} color="#D4B05E" />
-                <Text style={styles.saveButtonText}>Salvar alterações</Text>
-              </TouchableOpacity>
-            </View>
+            <TouchableOpacity
+              style={styles.cancelBtn}
+              activeOpacity={0.75}
+              disabled={saving}
+              onPress={() => navigation.goBack()}
+            >
+              <Text style={styles.cancelBtnText}>Cancelar</Text>
+            </TouchableOpacity>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
 
-      {/* Modal de Segmento */}
+      {/* Modal Seletor de Segmento */}
       <Modal
-        visible={segmentModalVisible}
+        visible={segmentModalOpen}
         transparent
         animationType="fade"
-        onRequestClose={() => setSegmentModalVisible(false)}
+        onRequestClose={() => setSegmentModalOpen(false)}
       >
         <TouchableOpacity
-          style={styles.modalOverlay}
+          style={styles.modalBackdrop}
           activeOpacity={1}
-          onPress={() => setSegmentModalVisible(false)}
+          onPress={() => setSegmentModalOpen(false)}
         >
-          <View style={styles.modalContent}>
+          <View style={styles.modalCard}>
             <Text style={styles.modalTitle}>Selecione o segmento</Text>
-            {SEGMENTS.map((item) => {
-              const selected = item === segment;
-              return (
+            <ScrollView style={{ maxHeight: 320 }}>
+              {SEGMENT_OPTIONS.map((opt) => (
                 <TouchableOpacity
-                  key={item}
-                  style={[
-                    styles.modalOption,
-                    selected && styles.modalOptionSelected,
-                  ]}
+                  key={opt}
+                  style={styles.modalOption}
                   onPress={() => {
-                    setSegment(item);
-                    setSegmentModalVisible(false);
+                    setSegment(opt);
+                    setSegmentModalOpen(false);
                   }}
                 >
                   <Text
                     style={[
                       styles.modalOptionText,
-                      selected && styles.modalOptionTextSelected,
+                      segment === opt && styles.modalOptionActive,
                     ]}
                   >
-                    {item}
+                    {opt}
                   </Text>
-                  {selected && (
-                    <Ionicons name="checkmark" size={19} color="#1E6B5C" />
+                  {segment === opt && (
+                    <Ionicons name="checkmark" size={18} color="#1E6B5C" />
                   )}
                 </TouchableOpacity>
-              );
-            })}
-          </View>
-        </TouchableOpacity>
-      </Modal>
-
-      {/* Modal de UF */}
-      <Modal
-        visible={ufModalVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setUfModalVisible(false)}
-      >
-        <TouchableOpacity
-          style={styles.modalOverlay}
-          activeOpacity={1}
-          onPress={() => setUfModalVisible(false)}
-        >
-          <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>Selecione a UF</Text>
-            <ScrollView style={{ maxHeight: 280 }}>
-              {UFS.map((stateUf) => {
-                const selected = stateUf === uf;
-                return (
-                  <TouchableOpacity
-                    key={stateUf}
-                    style={[
-                      styles.modalOption,
-                      selected && styles.modalOptionSelected,
-                    ]}
-                    onPress={() => {
-                      setUf(stateUf);
-                      setUfModalVisible(false);
-                    }}
-                  >
-                    <Text
-                      style={[
-                        styles.modalOptionText,
-                        selected && styles.modalOptionTextSelected,
-                      ]}
-                    >
-                      {stateUf}
-                    </Text>
-                    {selected && (
-                      <Ionicons name="checkmark" size={19} color="#1E6B5C" />
-                    )}
-                  </TouchableOpacity>
-                );
-              })}
+              ))}
             </ScrollView>
           </View>
         </TouchableOpacity>
       </Modal>
 
-      <BottomTabBar
-        navigation={navigation}
-        activeRoute="Profile"
-        establishment={unit}
-      />
+      {/* Modal Seletor de UF */}
+      <Modal
+        visible={ufModalOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setUfModalOpen(false)}
+      >
+        <TouchableOpacity
+          style={styles.modalBackdrop}
+          activeOpacity={1}
+          onPress={() => setUfModalOpen(false)}
+        >
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>Estado (UF)</Text>
+            <ScrollView style={{ maxHeight: 320 }}>
+              {UF_OPTIONS.map((item) => (
+                <TouchableOpacity
+                  key={item}
+                  style={styles.modalOption}
+                  onPress={() => {
+                    setUf(item);
+                    setUfModalOpen(false);
+                  }}
+                >
+                  <Text
+                    style={[
+                      styles.modalOptionText,
+                      uf === item && styles.modalOptionActive,
+                    ]}
+                  >
+                    {item}
+                  </Text>
+                  {uf === item && (
+                    <Ionicons name="checkmark" size={18} color="#1E6B5C" />
+                  )}
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+        </TouchableOpacity>
+      </Modal>
     </View>
   );
 }
@@ -519,167 +519,160 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#FAF8F3',
   },
-  flex: {
-    flex: 1,
-  },
   scrollView: {
     flex: 1,
   },
   scrollContent: {
-    paddingBottom: 28,
+    paddingBottom: 42,
   },
   body: {
-    paddingHorizontal: 22,
-    marginTop: -30,
+    paddingHorizontal: 18,
+    paddingTop: 18,
   },
   card: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    padding: 20,
-    marginBottom: 16,
+    borderRadius: 16,
+    padding: 16,
     borderWidth: 1,
-    borderColor: '#ECECE6',
-    shadowColor: '#0B343E',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.06,
-    shadowRadius: 12,
-    elevation: 3,
-  },
-  cardHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    marginBottom: 16,
-  },
-  cardIconBox: {
-    width: 38,
-    height: 38,
-    borderRadius: 11,
-    backgroundColor: '#EBF3F0',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  cardTitle: {
-    fontSize: 21,
-    fontWeight: 'bold',
-    color: '#0B343E',
-    fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
-  },
-  twoColRow: {
-    flexDirection: 'row',
-    gap: 12,
-  },
-  colHalf: {
-    flex: 1,
-  },
-  inputLabel: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#4F6066',
-    marginBottom: 6,
-  },
-  input: {
-    backgroundColor: '#FAF8F3',
-    borderWidth: 1,
-    borderColor: '#DCD9CE',
-    borderRadius: 12,
-    height: 46,
-    paddingHorizontal: 14,
-    fontSize: 14,
-    color: '#0B343E',
+    borderColor: '#E5DFD2',
     marginBottom: 14,
   },
-  lastInput: {
-    marginBottom: 0,
-  },
-  selectBox: {
-    backgroundColor: '#FAF8F3',
-    borderWidth: 1,
-    borderColor: '#DCD9CE',
-    borderRadius: 12,
-    height: 46,
-    paddingHorizontal: 12,
+  cardTitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 14,
+    marginBottom: 12,
   },
-  selectText: {
-    fontSize: 14,
+  cardTitle: {
+    fontSize: 15,
+    fontWeight: '700',
     color: '#0B343E',
-    flex: 1,
-    marginRight: 4,
+    marginBottom: 12,
   },
-  actionsRow: {
+  cepLoadingBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    marginTop: 4,
+    gap: 6,
+    marginBottom: 12,
   },
-  cancelButton: {
-    flex: 0.85,
-    height: 54,
-    borderRadius: 14,
-    backgroundColor: '#FFFFFF',
+  cepLoadingText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#1E6B5C',
+  },
+  label: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: '#384C52',
+    marginBottom: 6,
+  },
+  input: {
+    height: 46,
+    backgroundColor: '#FAF8F3',
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#DCD9CE',
+    borderColor: '#DDD6C7',
+    paddingHorizontal: 14,
+    fontSize: 14.5,
+    color: '#0B343E',
+    marginBottom: 12,
+  },
+  selectInput: {
+    height: 46,
+    backgroundColor: '#FAF8F3',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#DDD6C7',
+    paddingHorizontal: 14,
+    marginBottom: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  selectText: {
+    fontSize: 14.5,
+    color: '#0B343E',
+    fontWeight: '500',
+  },
+  cepRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 12,
+  },
+  cepSearchBtn: {
+    width: 46,
+    height: 46,
+    borderRadius: 12,
+    backgroundColor: '#0B343E',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  cancelButtonText: {
-    fontSize: 15,
-    fontWeight: 'bold',
-    color: '#0B343E',
+  rowTwoCols: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
   },
-  saveButton: {
-    flex: 1.45,
-    height: 54,
+  saveBtn: {
+    height: 52,
     borderRadius: 14,
     backgroundColor: '#0B343E',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
+    marginTop: 4,
   },
-  saveButtonText: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#FAF8F3',
+  saveBtnText: {
+    color: '#FFFFFF',
+    fontSize: 15.5,
+    fontWeight: '700',
   },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(11, 52, 62, 0.45)',
+  cancelBtn: {
+    height: 46,
+    borderRadius: 14,
+    alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 28,
+    marginTop: 8,
   },
-  modalContent: {
+  cancelBtnText: {
+    color: '#5B6E74',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(11, 52, 62, 0.55)',
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+  },
+  modalCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    padding: 20,
+    borderRadius: 18,
+    padding: 18,
+    borderWidth: 1,
+    borderColor: '#E5DFD2',
   },
   modalTitle: {
-    fontSize: 18,
-    fontWeight: 'bold',
+    fontSize: 16,
+    fontWeight: '700',
     color: '#0B343E',
     marginBottom: 12,
   },
   modalOption: {
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F0ECE1',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 13,
-    paddingHorizontal: 12,
-    borderRadius: 12,
-  },
-  modalOptionSelected: {
-    backgroundColor: '#E6F4EE',
   },
   modalOptionText: {
-    fontSize: 15,
-    color: '#0B343E',
+    fontSize: 14.5,
+    color: '#25393F',
   },
-  modalOptionTextSelected: {
-    fontWeight: 'bold',
+  modalOptionActive: {
+    fontWeight: '700',
     color: '#1E6B5C',
   },
 });

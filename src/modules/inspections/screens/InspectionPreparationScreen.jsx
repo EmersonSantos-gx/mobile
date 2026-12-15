@@ -1,15 +1,15 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   View,
   Text,
   TouchableOpacity,
   StyleSheet,
   ScrollView,
-  Platform,
   ActivityIndicator,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect } from '@react-navigation/native';
 import { inspectionApiService } from '../services/inspectionApiService';
 import api from '../../../services/api';
 import BottomTabBar from '../../../shared/components/BottomTabBar';
@@ -27,71 +27,72 @@ export default function InspectionPreparationScreen({ navigation, route }) {
   const [loadingFull, setLoadingFull] = useState(false);
   const [starting, setStarting] = useState(false);
 
-  // 1. Carrega os checklists habilitados para o estabelecimento (ou ativos gerais)
-  useEffect(() => {
-    let active = true;
+  const loadUnitTemplates = useCallback(async () => {
+    if (route?.params?.template?.sections?.length) {
+      setAvailableTemplates([route.params.template]);
+      setSelectedTemplateId(route.params.template.id);
+      return;
+    }
 
-    async function loadUnitTemplates() {
-      if (route?.params?.template?.sections?.length) {
-        setAvailableTemplates([route.params.template]);
-        setSelectedTemplateId(route.params.template.id);
-        return;
+    try {
+      setLoadingList(true);
+      let list = [];
+
+      if (establishment?.id) {
+        try {
+          const { data } = await api.get(
+            `/establishments/${establishment.id}/checklists`
+          );
+          const assigned = Array.isArray(data)
+            ? data.filter(
+                (item) =>
+                  Number(item.assigned) === 1 || Number(item.enabled) === 1
+              )
+            : [];
+          list = assigned;
+        } catch {
+          list = [];
+        }
       }
 
-      try {
-        setLoadingList(true);
-        let list = [];
+      if (!list.length) {
+        const allActive = await inspectionApiService.getActiveTemplates();
+        list = Array.isArray(allActive) ? allActive : [];
+      }
 
-        if (establishment?.id) {
-          try {
-            const { data } = await api.get(
-              `/establishments/${establishment.id}/checklists`
-            );
-            const assigned = Array.isArray(data)
-              ? data.filter((item) => Number(item.assigned) === 1)
-              : [];
-            list = assigned;
-          } catch {
-            list = [];
+      setAvailableTemplates(list);
+
+      if (list.length > 0) {
+        setSelectedTemplateId((prev) => {
+          if (prev && list.some((t) => String(t.id) === String(prev))) {
+            return prev;
           }
-        }
-
-        if (!list.length) {
-          const allActive = await inspectionApiService.getActiveTemplates();
-          list = Array.isArray(allActive) ? allActive : [];
-        }
-
-        if (!active) return;
-
-        setAvailableTemplates(list);
-
-        if (list.length > 0) {
           const preferred =
             list.find(
               (t) => String(t.id) === String(route?.params?.templateId)
             ) || list[0];
-          setSelectedTemplateId(preferred.id);
-        } else {
-          setSelectedTemplateId(null);
-          setTemplate(null);
-        }
-      } catch {
-        if (active) {
-          setAvailableTemplates([]);
-          setTemplate(null);
-        }
-      } finally {
-        if (active) setLoadingList(false);
+          return preferred.id;
+        });
+      } else {
+        setSelectedTemplateId(null);
+        setTemplate(null);
       }
+    } catch {
+      setAvailableTemplates([]);
+      setTemplate(null);
+    } finally {
+      setLoadingList(false);
     }
-
-    loadUnitTemplates();
-    return () => {
-      active = false;
-    };
   }, [establishment?.id, route?.params?.template, route?.params?.templateId]);
 
-  // 2. Carrega blocos e perguntas do checklist selecionado
+  // Recarrega sempre que entrar na tela para refletir alterações feitas no Painel Admin
+  useFocusEffect(
+    useCallback(() => {
+      loadUnitTemplates();
+    }, [loadUnitTemplates])
+  );
+
+  // Carrega blocos e perguntas do checklist selecionado
   useEffect(() => {
     let active = true;
 
@@ -182,7 +183,6 @@ export default function InspectionPreparationScreen({ navigation, route }) {
         />
 
         <View style={styles.body}>
-          {/* Seletor quando o estabelecimento possui checklists vinculados */}
           {availableTemplates.length > 1 && (
             <View style={styles.selectorSection}>
               <Text style={styles.selectorLabel}>
@@ -230,7 +230,6 @@ export default function InspectionPreparationScreen({ navigation, route }) {
             </View>
           )}
 
-          {/* Card Checklist da unidade */}
           <View style={styles.summaryCard}>
             <Text style={styles.summaryKicker}>CHECKLIST DA UNIDADE</Text>
             <Text style={styles.checklistTitle}>
@@ -285,7 +284,6 @@ export default function InspectionPreparationScreen({ navigation, route }) {
             </View>
           )}
 
-          {/* Banner Registro de evidências */}
           <View style={styles.evidenceBanner}>
             <Ionicons name="camera-outline" size={22} color="#1E6B5C" />
             <View style={styles.evidenceTextCol}>
@@ -297,7 +295,6 @@ export default function InspectionPreparationScreen({ navigation, route }) {
             </View>
           </View>
 
-          {/* Botão Iniciar inspeção */}
           <TouchableOpacity
             style={[
               styles.startButton,
@@ -332,41 +329,36 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
-    paddingBottom: 26,
+    paddingBottom: 110,
   },
   body: {
-    paddingHorizontal: 22,
-    marginTop: -32,
+    paddingHorizontal: 18,
+    paddingTop: 18,
   },
   selectorSection: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: '#ECECE6',
     marginBottom: 14,
   },
   selectorLabel: {
     fontSize: 11,
     fontWeight: '700',
-    letterSpacing: 0.8,
-    color: '#6C7D82',
-    marginBottom: 10,
+    color: '#5B6E74',
+    letterSpacing: 0.7,
+    marginBottom: 8,
   },
   selectorChipsRow: {
-    flexDirection: 'row',
     gap: 8,
+    paddingRight: 8,
   },
   templateChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 12,
-    backgroundColor: '#F3F7F5',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#D6E4DE',
+    borderColor: '#D9D2C3',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
   },
   templateChipActive: {
     backgroundColor: '#0B343E',
@@ -374,7 +366,7 @@ const styles = StyleSheet.create({
   },
   templateChipText: {
     fontSize: 13,
-    fontWeight: '700',
+    fontWeight: '600',
     color: '#0B343E',
   },
   templateChipTextActive: {
@@ -382,147 +374,144 @@ const styles = StyleSheet.create({
   },
   summaryCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 18,
-    padding: 20,
+    borderRadius: 16,
+    padding: 16,
     borderWidth: 1,
-    borderColor: '#ECECE6',
-    marginBottom: 22,
+    borderColor: '#E5DFD2',
+    marginBottom: 18,
   },
   summaryKicker: {
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '700',
-    letterSpacing: 0.8,
-    color: '#6C7D82',
-    marginBottom: 6,
+    color: '#1E6B5C',
+    letterSpacing: 0.7,
+    marginBottom: 4,
   },
   checklistTitle: {
-    fontSize: 22,
-    fontWeight: 'bold',
+    fontSize: 18,
+    fontWeight: '700',
     color: '#0B343E',
-    fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
   },
   summaryDivider: {
     height: 1,
-    backgroundColor: '#F0EEE6',
-    marginVertical: 14,
+    backgroundColor: '#EFECE3',
+    marginVertical: 12,
   },
   summaryStatsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
+    gap: 12,
   },
   statText: {
-    fontSize: 15,
-    fontWeight: 'bold',
-    color: '#0B343E',
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#5B6E74',
   },
   verticalSep: {
     width: 1,
-    height: 16,
-    backgroundColor: '#DCDAD0',
+    height: 14,
+    backgroundColor: '#DDD6C7',
   },
   sectionTitle: {
-    fontSize: 21,
-    fontWeight: 'bold',
+    fontSize: 15,
+    fontWeight: '700',
     color: '#0B343E',
-    fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
-    marginBottom: 12,
+    marginBottom: 10,
   },
   emptyCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 18,
-    padding: 20,
+    borderRadius: 14,
+    padding: 18,
     borderWidth: 1,
-    borderColor: '#ECECE6',
+    borderColor: '#E5DFD2',
     marginBottom: 16,
-    alignItems: 'center',
   },
   emptyText: {
-    fontSize: 14,
-    color: '#6C7D82',
+    fontSize: 13,
+    color: '#5B6E74',
     textAlign: 'center',
   },
   blocksCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 18,
-    paddingHorizontal: 16,
-    paddingVertical: 6,
+    borderRadius: 16,
+    paddingHorizontal: 14,
     borderWidth: 1,
-    borderColor: '#ECECE6',
+    borderColor: '#E5DFD2',
     marginBottom: 16,
   },
   blockRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 14,
+    paddingVertical: 13,
     borderBottomWidth: 1,
-    borderBottomColor: '#F2EFE7',
+    borderBottomColor: '#F2EFE6',
+    gap: 10,
   },
   blockRowLast: {
     borderBottomWidth: 0,
   },
   blockNumberBadge: {
-    width: 30,
-    height: 30,
+    width: 28,
+    height: 28,
     borderRadius: 8,
-    backgroundColor: '#EBF3F0',
+    backgroundColor: '#E7F3F0',
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 12,
   },
   blockNumberText: {
-    fontSize: 12,
-    fontWeight: 'bold',
+    fontSize: 11,
+    fontWeight: '700',
     color: '#1E6B5C',
   },
   blockName: {
     flex: 1,
-    fontSize: 15,
-    fontWeight: 'bold',
+    fontSize: 14,
+    fontWeight: '600',
     color: '#0B343E',
   },
   blockCount: {
-    fontSize: 13,
-    color: '#6C7D82',
+    fontSize: 12,
+    color: '#5B6E74',
+    fontWeight: '500',
   },
   evidenceBanner: {
-    backgroundColor: '#EFECE1',
-    borderRadius: 16,
-    padding: 16,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
-    marginBottom: 20,
+    backgroundColor: '#E7F3F0',
+    borderRadius: 14,
+    padding: 14,
+    gap: 12,
+    marginBottom: 18,
   },
   evidenceTextCol: {
     flex: 1,
   },
   evidenceTitle: {
-    fontSize: 15,
-    fontWeight: 'bold',
+    fontSize: 13.5,
+    fontWeight: '700',
     color: '#0B343E',
-    marginBottom: 3,
+    marginBottom: 2,
   },
   evidenceDesc: {
-    fontSize: 13,
-    color: '#4F6066',
-    lineHeight: 19,
+    fontSize: 12.5,
+    color: '#3B565D',
+    lineHeight: 17,
   },
   startButton: {
-    backgroundColor: '#0B343E',
+    height: 54,
     borderRadius: 14,
-    height: 56,
-    paddingHorizontal: 22,
+    backgroundColor: '#0B343E',
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'center',
+    gap: 8,
   },
   startButtonDisabled: {
     opacity: 0.5,
   },
   startButtonText: {
-    fontSize: 17,
-    fontWeight: 'bold',
+    fontSize: 16,
+    fontWeight: '700',
     color: '#FAF8F3',
   },
 });

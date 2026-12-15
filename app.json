@@ -6,31 +6,45 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
-    "splash": {
-      "image": "./assets/splash.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#0B343E"
-    },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "space.nutrysanconsultoria.app"
+      "bundleIdentifier": "space.nutrysanconsultoria.app",
+      "infoPlist": {
+        "NSCameraUsageDescription": "O Nutrysan precisa acessar a câmera para registrar fotos e vídeos durante as inspeções.",
+        "NSPhotoLibraryUsageDescription": "O Nutrysan precisa acessar suas fotos para anexar evidências nas inspeções."
+      }
     },
     "android": {
       "package": "space.nutrysanconsultoria.app",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#0B343E"
-      }
+      },
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.READ_MEDIA_VIDEO"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
     },
     "extra": {
-      "apiDomain": "https://nutrysanconsultoria.space"
+      "apiDomain": "https://nutrysanconsultoria.space/api"
     },
     "plugins": [
-      "expo-status-bar",
-      "expo-sharing"
+      "expo-font",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/icon.png",
+          "resizeMode": "contain",
+          "backgroundColor": "#0B343E"
+        }
+      ]
     ]
   }
 }
