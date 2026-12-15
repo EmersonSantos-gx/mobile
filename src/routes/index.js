@@ -10,6 +10,20 @@ import RegisterStep2Screen from '../modules/auth/screens/RegisterStep2Screen';
 import RegisterStep3Screen from '../modules/auth/screens/RegisterStep3Screen';
 import ConfirmEmailScreen from '../modules/auth/screens/ConfirmEmailScreen';
 
+// Admin (Modo Exclusivo Administrador - Telas 01 a 12)
+import AdminOverviewScreen from '../modules/admin/screens/AdminOverviewScreen';
+import AdminUsersScreen from '../modules/admin/screens/AdminUsersScreen';
+import AdminEstablishmentsScreen from '../modules/admin/screens/AdminEstablishmentsScreen';
+import AdminChecklistsScreen from '../modules/admin/screens/AdminChecklistsScreen';
+import AdminSyncScreen from '../modules/admin/screens/AdminSyncScreen';
+import AdminReportsScreen from '../modules/admin/screens/AdminReportsScreen';
+import AdminAnalyzeRegistrationScreen from '../modules/admin/screens/AdminAnalyzeRegistrationScreen';
+import AdminManageAccessScreen from '../modules/admin/screens/AdminManageAccessScreen';
+import AdminEditChecklistScreen from '../modules/admin/screens/AdminEditChecklistScreen';
+import AdminSubmissionDetailsScreen from '../modules/admin/screens/AdminSubmissionDetailsScreen';
+import AdminVisitReportScreen from '../modules/admin/screens/AdminVisitReportScreen';
+import AdminProfileScreen from '../modules/admin/screens/AdminProfileScreen';
+
 // Home
 import HomeScreen from '../modules/home/screens/HomeScreen';
 import NotificationsScreen from '../modules/home/screens/NotificationsScreen';
@@ -80,6 +94,63 @@ export default function Routes() {
         <Stack.Screen name="RegisterStep3" component={RegisterStep3Screen} />
         <Stack.Screen name="ConfirmEmail" component={ConfirmEmailScreen} />
 
+        {/* Admin — Abas Principais Fixas */}
+        <Stack.Screen
+          name="AdminOverview"
+          component={AdminOverviewScreen}
+          options={{ animation: 'none' }}
+        />
+        <Stack.Screen
+          name="AdminUsers"
+          component={AdminUsersScreen}
+          options={{ animation: 'none' }}
+        />
+        <Stack.Screen
+          name="AdminEstablishments"
+          component={AdminEstablishmentsScreen}
+          options={{ animation: 'none' }}
+        />
+        <Stack.Screen
+          name="AdminSync"
+          component={AdminSyncScreen}
+          options={{ animation: 'none' }}
+        />
+        <Stack.Screen
+          name="AdminProfile"
+          component={AdminProfileScreen}
+          options={{ animation: 'none' }}
+        />
+
+        {/* Admin — Fluxos Internos e Relatórios */}
+        <Stack.Screen
+          name="AdminChecklists"
+          component={AdminChecklistsScreen}
+        />
+        <Stack.Screen
+          name="AdminReports"
+          component={AdminReportsScreen}
+        />
+        <Stack.Screen
+          name="AdminAnalyzeRegistration"
+          component={AdminAnalyzeRegistrationScreen}
+        />
+        <Stack.Screen
+          name="AdminManageAccess"
+          component={AdminManageAccessScreen}
+        />
+        <Stack.Screen
+          name="AdminEditChecklist"
+          component={AdminEditChecklistScreen}
+        />
+        <Stack.Screen
+          name="AdminSubmissionDetails"
+          component={AdminSubmissionDetailsScreen}
+        />
+        <Stack.Screen
+          name="AdminVisitReport"
+          component={AdminVisitReportScreen}
+        />
+
         {/* Home (Aba Principal Fixa) */}
         <Stack.Screen
           name="Home"
@@ -102,7 +173,11 @@ export default function Routes() {
         />
 
         {/* Inspeções (Aba Principal Fixa + Fluxo Interno) */}
-        <Stack.Screen name="Inspections" component={InspectionsScreen} />
+        <Stack.Screen
+          name="Inspections"
+          component={InspectionsScreen}
+          options={{ animation: 'none' }}
+        />
         <Stack.Screen
           name="InspectionPreparation"
           component={InspectionPreparationScreen}

@@ -29,7 +29,8 @@
       "apiDomain": "https://nutrysanconsultoria.space"
     },
     "plugins": [
-      "expo-status-bar"
+      "expo-status-bar",
+      "expo-sharing"
     ]
   }
 }

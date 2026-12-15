@@ -14,7 +14,9 @@ import {
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons, FontAwesome } from '@expo/vector-icons';
-// import { authService } from '../services/authService';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { authService } from '../services/authService';
+import api from '../../../services/api';
 
 const { width, height } = Dimensions.get('window');
 
@@ -25,27 +27,46 @@ export default function LoginScreen({ navigation }) {
   const [loading, setLoading] = useState(false);
 
   async function handleLogin() {
-    // Modo de teste: avança direto para a Home enquanto a API não está ligada
-    navigation.replace('Home');
+    const cleanEmail = email.trim().toLowerCase();
 
-    /* --- Ativar quando a API estiver rodando ---
-    if (!email || !password) {
+    if (!cleanEmail || !password) {
       Alert.alert('Atenção', 'Preencha e-mail e senha.');
       return;
     }
 
     try {
       setLoading(true);
-      const data = await authService.login(email, password);
-      console.log('Login realizado:', data);
-      navigation.replace('Home');
+      const data = await authService.login(cleanEmail, password);
+
+      if (data?.token) {
+        await AsyncStorage.setItem('@nutrysan:token', data.token);
+        api.defaults.headers.common.Authorization = `Bearer ${data.token}`;
+      }
+
+      if (data?.user) {
+        await AsyncStorage.setItem('@nutrysan:user', JSON.stringify(data.user));
+      }
+
+      if (data?.user?.role === 'ADMIN') {
+        navigation.reset({
+          index: 0,
+          routes: [{ name: 'AdminOverview', params: { user: data.user } }],
+        });
+      } else {
+        navigation.reset({
+          index: 0,
+          routes: [{ name: 'Home', params: { user: data.user } }],
+        });
+      }
     } catch (error) {
-      console.log(error);
-      Alert.alert('Erro', 'Não foi possível conectar ao servidor.');
+      const apiMessage =
+        error?.response?.data?.error ||
+        error?.response?.data?.message ||
+        'Não foi possível entrar. Verifique seus dados ou a conexão com o servidor.';
+      Alert.alert('Erro no acesso', apiMessage);
     } finally {
       setLoading(false);
     }
-    */
   }
 
   return (
@@ -101,6 +122,7 @@ export default function LoginScreen({ navigation }) {
             placeholderTextColor="#8FA7AF"
             keyboardType="email-address"
             autoCapitalize="none"
+            autoCorrect={false}
             value={email}
             onChangeText={setEmail}
           />
@@ -206,7 +228,6 @@ export default function LoginScreen({ navigation }) {
     </KeyboardAvoidingView>
   );
 }
-
 const styles = StyleSheet.create({
   container: {
     flex: 1,
