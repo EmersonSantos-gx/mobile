@@ -13,7 +13,7 @@ import {
   Dimensions,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { Ionicons, FontAwesome } from '@expo/vector-icons';
+import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { authService } from '../services/authService';
 import { biometricService } from '../services/biometricService';
@@ -130,7 +130,7 @@ export default function LoginScreen({ navigation }) {
   return (
     <KeyboardAvoidingView
       style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
       <StatusBar style="light" backgroundColor="#0B343E" />
 
@@ -255,37 +255,6 @@ export default function LoginScreen({ navigation }) {
             <Text style={styles.biometricButtonText}>Entrar com digital</Text>
           </TouchableOpacity>
         )}
-
-        {/* Divisor "ou" */}
-        <View style={styles.orContainer}>
-          <View style={styles.dividerLine} />
-          <Text style={styles.orText}>ou</Text>
-          <View style={styles.dividerLine} />
-        </View>
-
-        {/* Botão Google */}
-        <TouchableOpacity
-          style={styles.socialButton}
-          onPress={() => Alert.alert('Google', 'Login com Google em breve.')}
-          activeOpacity={0.8}
-        >
-          <View style={styles.socialIconWrapper}>
-            <FontAwesome name="google" size={20} color="#FAF8F3" />
-          </View>
-          <Text style={styles.socialButtonText}>Entrar com Google</Text>
-        </TouchableOpacity>
-
-        {/* Botão Apple */}
-        <TouchableOpacity
-          style={styles.socialButton}
-          onPress={() => Alert.alert('Apple', 'Login com Apple em breve.')}
-          activeOpacity={0.8}
-        >
-          <View style={styles.socialIconWrapper}>
-            <FontAwesome name="apple" size={22} color="#FAF8F3" />
-          </View>
-          <Text style={styles.socialButtonText}>Entrar com Apple</Text>
-        </TouchableOpacity>
 
         {/* Rodapé Criar Conta */}
         <View style={styles.footer}>
@@ -418,43 +387,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(212, 176, 94, 0.55)',
     backgroundColor: 'rgba(212, 176, 94, 0.1)',
-    marginBottom: 20,
+    marginBottom: 14,
   },
   biometricButtonText: {
     color: '#D4B05E',
     fontSize: 15,
     fontWeight: 'bold',
-  },
-  orContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 22,
-  },
-  orText: {
-    color: '#A5B8BE',
-    marginHorizontal: 14,
-    fontSize: 14,
-  },
-  socialButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    height: 52,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.25)',
-    backgroundColor: 'rgba(255, 255, 255, 0.04)',
-    marginBottom: 14,
-    position: 'relative',
-  },
-  socialIconWrapper: {
-    position: 'absolute',
-    left: 20,
-  },
-  socialButtonText: {
-    color: '#FAF8F3',
-    fontSize: 15,
-    fontWeight: '600',
   },
   footer: {
     flexDirection: 'row',

@@ -115,6 +115,15 @@ export default function AdminOverviewScreen({ navigation, route }) {
       badge: null,
       onPress: () => navigation.navigate('AdminReports', { user: adminUser }),
     },
+    {
+      id: '07-received-reports',
+      number: '07',
+      icon: 'document-text-outline',
+      title: 'Recebimento de relatórios',
+      subtitle: 'Relatórios enviados por estabelecimento com download',
+      badge: null,
+      onPress: () => navigation.navigate('AdminReports', { user: adminUser }),
+    },
   ];
 
   return (

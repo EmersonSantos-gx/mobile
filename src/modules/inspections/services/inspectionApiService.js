@@ -134,6 +134,33 @@ export const inspectionApiService = {
     };
   },
 
+  async sendReportToAdmin(inspectionId, { establishment_id, summary_notes = '' } = {}) {
+    const payload = {
+      establishment_id: establishment_id || null,
+      status: 'COMPLETED',
+      sync_status: 'SYNCED',
+      report_sent_at: new Date().toISOString(),
+      ...(summary_notes ? { summary_notes } : {}),
+    };
+
+    const result = await sendOrEnqueue({
+      method: 'post',
+      url: `/inspections/${inspectionId}/complete`,
+      data: payload,
+      label: `Envio de relatório da inspeção #${inspectionId}`,
+    });
+
+    if (result.synced) {
+      return result.response;
+    }
+
+    return {
+      id: inspectionId,
+      ...payload,
+      pendingSync: true,
+    };
+  },
+
   async listPlans(params = {}) {
     const cacheKey = `plans:${JSON.stringify(params || {})}`;
     const { data } = await fetchWithCache('/plans', { params }, cacheKey);

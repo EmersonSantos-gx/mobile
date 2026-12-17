@@ -2,7 +2,7 @@
   "expo": {
     "name": "Nutrysan",
     "slug": "nutrysan-mobile",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -14,8 +14,9 @@
         "NSPhotoLibraryUsageDescription": "O Nutrysan precisa acessar suas fotos para anexar evidências nas inspeções."
       }
     },
-    "android": {
+      "android": {
       "package": "space.nutrysanconsultoria.app",
+      "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#0B343E"

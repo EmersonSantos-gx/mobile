@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   View,
   Text,
@@ -8,11 +8,13 @@ import {
   ScrollView,
   ActivityIndicator,
   KeyboardAvoidingView,
+  Keyboard,
   Platform,
   Modal,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import ScreenHeader from '../../../shared/components/ScreenHeader';
 import { useAppAlert } from '../../../shared/context/AlertContext';
 import api from '../../../services/api';
@@ -62,6 +64,8 @@ function formatPhone(value) {
 }
 
 export default function EditUnitScreen({ navigation, route }) {
+  const insets = useSafeAreaInsets();
+  const scrollRef = useRef(null);
   const { showAlert } = useAppAlert();
   const unit = route?.params?.establishment || {};
 
@@ -94,6 +98,32 @@ export default function EditUnitScreen({ navigation, route }) {
   const [saving, setSaving] = useState(false);
   const [segmentModalOpen, setSegmentModalOpen] = useState(false);
   const [ufModalOpen, setUfModalOpen] = useState(false);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+
+  useEffect(() => {
+    const showEvent =
+      Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent =
+      Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+
+    const showSub = Keyboard.addListener(showEvent, (e) => {
+      setKeyboardHeight(e.endCoordinates?.height || 0);
+    });
+    const hideSub = Keyboard.addListener(hideEvent, () => {
+      setKeyboardHeight(0);
+    });
+
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
+
+  function scrollToBottomField() {
+    setTimeout(() => {
+      scrollRef.current?.scrollToEnd({ animated: true });
+    }, 150);
+  }
 
   async function lookupCep(cepDigits) {
     if (cepDigits.length !== 8) return;
@@ -226,11 +256,19 @@ export default function EditUnitScreen({ navigation, route }) {
 
       <KeyboardAvoidingView
         style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
         <ScrollView
+          ref={scrollRef}
           style={styles.scrollView}
-          contentContainerStyle={styles.scrollContent}
+          contentContainerStyle={[
+            styles.scrollContent,
+            {
+              paddingBottom:
+                Math.max(insets.bottom, 28) +
+                (keyboardHeight > 0 ? keyboardHeight * 0.55 : 24),
+            },
+          ]}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
@@ -382,6 +420,7 @@ export default function EditUnitScreen({ navigation, route }) {
                 onChangeText={setResponsibleName}
                 placeholder="Nome completo"
                 placeholderTextColor="#8B999E"
+                onFocus={scrollToBottomField}
               />
 
               <Text style={styles.label}>WhatsApp / Telefone</Text>
@@ -392,6 +431,7 @@ export default function EditUnitScreen({ navigation, route }) {
                 keyboardType="phone-pad"
                 placeholder="(82) 9 0000-0000"
                 placeholderTextColor="#8B999E"
+                onFocus={scrollToBottomField}
               />
             </View>
 
@@ -523,7 +563,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
-    paddingBottom: 42,
+    flexGrow: 1,
   },
   body: {
     paddingHorizontal: 18,

@@ -14,24 +14,18 @@ import {
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
+import api from '../../../services/api';
 import { fetchWithCache } from '../../../services/offlineSyncService';
 import { inspectionApiService } from '../services/inspectionApiService';
 import { shareInspectionPdf } from '../services/inspectionPdfService';
+import BottomTabBar from '../../../shared/components/BottomTabBar';
 
 const { width } = Dimensions.get('window');
 
-const TABS = [
-  { id: 'home', label: 'Início', icon: 'home-outline' },
-  { id: 'inspections', label: 'Inspeções', icon: 'clipboard-outline' },
-  { id: 'plans', label: 'Planos', icon: 'git-branch-outline' },
-  { id: 'documents', label: 'Documentos', icon: 'folder-outline' },
-  { id: 'profile', label: 'Perfil', icon: 'person-outline' },
-];
-
 export default function InspectionReportScreen({ navigation, route }) {
-  const [activeTab, setActiveTab] = useState('inspections');
   const [loading, setLoading] = useState(false);
   const [generatingPdf, setGeneratingPdf] = useState(false);
+  const [sendingToAdmin, setSendingToAdmin] = useState(false);
   const [report, setReport] = useState(route?.params?.report || null);
 
   const establishment = route?.params?.establishment || null;
@@ -174,18 +168,43 @@ export default function InspectionReportScreen({ navigation, route }) {
     }
   }
 
-  function handleTabPress(tabId) {
-    setActiveTab(tabId);
-    if (tabId === 'home') {
-      navigation.navigate('Home', {
-        selectedEstablishment: establishment,
-      });
-    } else if (tabId === 'plans') {
-      navigation.navigate('PlansSchedule', { establishment });
-    } else if (tabId === 'documents') {
-      navigation.navigate('Documents', { establishment });
-    } else if (tabId === 'profile') {
-      navigation.navigate('Profile', { establishment });
+  async function handleSendToAdmin() {
+    if (!report?.id || sendingToAdmin) {
+      if (!report?.id) {
+        Alert.alert(
+          'Relatório sem vínculo',
+          'Não há uma inspeção registrada na API para enviar ao Painel Admin.'
+        );
+      }
+      return;
+    }
+
+    try {
+      setSendingToAdmin(true);
+      const payload = {
+        establishment_id: establishment?.id || null,
+        status: 'COMPLETED',
+        sync_status: 'SYNCED',
+        report_sent_at: new Date().toISOString(),
+      };
+
+      try {
+        await api.post(`/inspections/${report.id}/complete`, payload);
+      } catch {
+        await api.put(`/inspections/${report.id}`, payload);
+      }
+
+      Alert.alert(
+        'Enviado ao Painel Admin',
+        'O relatório foi sincronizado e ficará disponível em Sync · Monitoramento de envios e em Recebimento de relatórios por estabelecimento.'
+      );
+    } catch {
+      Alert.alert(
+        'Erro ao enviar',
+        'Não foi possível sincronizar o envio com o servidor agora. Verifique a conexão e tente novamente.'
+      );
+    } finally {
+      setSendingToAdmin(false);
     }
   }
 
@@ -322,6 +341,29 @@ export default function InspectionReportScreen({ navigation, route }) {
                 ))
               )}
 
+              {/* Botão: Enviar ao Painel Admin */}
+              <TouchableOpacity
+                style={[styles.adminSendButton, sendingToAdmin && { opacity: 0.7 }]}
+                activeOpacity={0.85}
+                onPress={handleSendToAdmin}
+                disabled={sendingToAdmin}
+              >
+                {sendingToAdmin ? (
+                  <ActivityIndicator size="small" color="#FAF8F3" />
+                ) : (
+                  <Ionicons
+                    name="cloud-upload-outline"
+                    size={20}
+                    color="#D4B05E"
+                  />
+                )}
+                <Text style={styles.adminSendButtonText}>
+                  {sendingToAdmin
+                    ? 'Enviando ao Painel Admin...'
+                    : 'Enviar ao Painel Admin'}
+                </Text>
+              </TouchableOpacity>
+
               {/* Botão: Compartilhar PDF */}
               <TouchableOpacity
                 style={[styles.pdfButton, generatingPdf && { opacity: 0.7 }]}
@@ -363,38 +405,11 @@ export default function InspectionReportScreen({ navigation, route }) {
         </View>
       </ScrollView>
 
-      {/* Barra de navegação inferior */}
-      <View style={styles.bottomTabBar}>
-        {TABS.map((tab) => {
-          const isActive = activeTab === tab.id;
-          return (
-            <TouchableOpacity
-              key={tab.id}
-              style={styles.tabItem}
-              onPress={() => handleTabPress(tab.id)}
-              activeOpacity={0.7}
-            >
-              <View
-                style={[
-                  styles.tabIconWrapper,
-                  isActive && styles.tabIconWrapperActive,
-                ]}
-              >
-                <Ionicons
-                  name={tab.icon}
-                  size={21}
-                  color={isActive ? '#0B343E' : '#5E6E73'}
-                />
-              </View>
-              <Text
-                style={[styles.tabLabel, isActive && styles.tabLabelActive]}
-              >
-                {tab.label}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
+      <BottomTabBar
+        navigation={navigation}
+        activeRoute="Inspections"
+        establishment={establishment}
+      />
     </View>
   );
 }
@@ -556,6 +571,22 @@ const styles = StyleSheet.create({
     color: '#5E6E73',
     lineHeight: 20,
   },
+  adminSendButton: {
+    backgroundColor: '#0B343E',
+    borderRadius: 14,
+    height: 54,
+    paddingHorizontal: 18,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    marginTop: 12,
+  },
+  adminSendButtonText: {
+    fontSize: 15,
+    fontWeight: 'bold',
+    color: '#FAF8F3',
+  },
   pdfButton: {
     backgroundColor: '#1E6B5C',
     borderRadius: 14,
@@ -565,7 +596,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 10,
-    marginTop: 12,
+    marginTop: 10,
   },
   pdfButtonText: {
     fontSize: 15,
@@ -586,38 +617,5 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: 'bold',
     color: '#FAF8F3',
-  },
-  bottomTabBar: {
-    flexDirection: 'row',
-    backgroundColor: '#FFFFFF',
-    borderTopWidth: 1,
-    borderTopColor: '#ECECE6',
-    paddingTop: 10,
-    paddingBottom: Platform.OS === 'ios' ? 24 : 12,
-    paddingHorizontal: 8,
-  },
-  tabItem: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  tabIconWrapper: {
-    width: 44,
-    height: 30,
-    borderRadius: 15,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 4,
-  },
-  tabIconWrapperActive: {
-    backgroundColor: '#E3F1EC',
-  },
-  tabLabel: {
-    fontSize: 11,
-    color: '#5E6E73',
-  },
-  tabLabelActive: {
-    color: '#0B343E',
-    fontWeight: 'bold',
   },
 });

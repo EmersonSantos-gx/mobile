@@ -1,7 +1,8 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
+  TextInput,
   TouchableOpacity,
   ScrollView,
   StyleSheet,
@@ -13,21 +14,36 @@ import {
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { adminApiService } from '../services/adminApiService';
+import AdminBottomTabBar from '../../../shared/components/AdminBottomTabBar';
 
-let Print = null;
-let Sharing = null;
-try {
-  Print = require('expo-print');
-  Sharing = require('expo-sharing');
-} catch {
-  // Caso expo-print / expo-sharing ainda não estejam instalados
+function escapeHtml(value = '') {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }
 
-const PERIOD_FILTERS = [
-  { key: '30D', label: 'Últimos 30 dias' },
-  { key: '90D', label: 'Trimestre' },
-  { key: 'ALL', label: 'Todo período' },
-];
+function getInspectionDate(item) {
+  const raw =
+    item.completed_at ||
+    item.submitted_at ||
+    item.updated_at ||
+    item.started_at ||
+    '';
+  return raw ? String(raw).slice(0, 10) : 'Sem data';
+}
+
+function getConformityValue(item) {
+  const raw =
+    item.conformity_score ??
+    item.conformity ??
+    item.score ??
+    null;
+  if (raw === null || raw === undefined || raw === '') return null;
+  const num = Number(raw);
+  return Number.isNaN(num) ? null : Math.round(num);
+}
 
 export default function AdminReportsScreen({ navigation, route }) {
   const adminUser = route?.params?.user || {
@@ -35,12 +51,14 @@ export default function AdminReportsScreen({ navigation, route }) {
     role: 'ADMIN',
   };
 
-  const [period, setPeriod] = useState('30D');
   const [establishments, setEstablishments] = useState([]);
   const [inspections, setInspections] = useState([]);
+  const [search, setSearch] = useState('');
+  const [selectedUnitId, setSelectedUnitId] = useState('ALL');
+  const [expandedUnitIds, setExpandedUnitIds] = useState({});
+  const [downloadingId, setDownloadingId] = useState(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [exporting, setExporting] = useState(false);
 
   const loadReportsData = useCallback(async () => {
     try {
@@ -50,6 +68,14 @@ export default function AdminReportsScreen({ navigation, route }) {
       ]);
       setEstablishments(estList);
       setInspections(inspList);
+
+      const initialExpanded = {};
+      estList.slice(0, 3).forEach((u) => {
+        initialExpanded[String(u.id)] = true;
+      });
+      setExpandedUnitIds((prev) =>
+        Object.keys(prev).length > 0 ? prev : initialExpanded
+      );
     } catch {
       setEstablishments([]);
       setInspections([]);
@@ -68,119 +94,190 @@ export default function AdminReportsScreen({ navigation, route }) {
     setRefreshing(false);
   }
 
-  const completedInspections = inspections.filter(
-    (i) => String(i.status || '').toUpperCase() === 'COMPLETED'
-  );
-
-  const scoredItems = completedInspections.filter(
-    (i) => i.conformity_score !== null && i.conformity_score !== undefined
-  );
-
-  const averageConformity =
-    scoredItems.length > 0
-      ? Math.round(
-          scoredItems.reduce(
-            (acc, item) => acc + Number(item.conformity_score || 0),
-            0
-          ) / scoredItems.length
-        )
-      : establishments.length > 0
-      ? Math.round(
-          establishments.reduce(
-            (acc, u) => acc + Number(u.conformity_score || 0),
-            0
-          ) / establishments.length
-        )
-      : 0;
-
-  async function handleExportConsolidatedPdf() {
-    if (!Print || !Sharing) {
-      Alert.alert(
-        'Exportação PDF',
-        'Para gerar o PDF no celular, instale os pacotes expo-print e expo-sharing no projeto mobile.'
+  // Considera relatórios enviados/concluídos; se houver itens em campo, também ficam acessíveis
+  const receivedInspections = useMemo(() => {
+    const completedOrSynced = inspections.filter((item) => {
+      const st = String(item.status || '').toUpperCase();
+      const syncSt = String(item.sync_status || '').toUpperCase();
+      return (
+        st === 'COMPLETED' ||
+        syncSt === 'SYNCED' ||
+        Boolean(item.completed_at) ||
+        Boolean(item.report_url)
       );
-      return;
-    }
+    });
+    return completedOrSynced.length > 0 ? completedOrSynced : inspections;
+  }, [inspections]);
 
+  const groupedByEstablishment = useMemo(() => {
+    const map = new Map();
+
+    establishments.forEach((est) => {
+      const id = String(est.id);
+      map.set(id, {
+        id,
+        name: est.trade_name || est.name || 'Unidade',
+        segment: est.segment || est.type || 'Estabelecimento',
+        city: est.city || '',
+        uf: est.uf || '',
+        reports: [],
+      });
+    });
+
+    receivedInspections.forEach((item) => {
+      const estId = String(
+        item.establishment_id || item.establishmentId || 'sem-unidade'
+      );
+      if (!map.has(estId)) {
+        map.set(estId, {
+          id: estId,
+          name:
+            item.establishment_name ||
+            item.trade_name ||
+            'Unidade não identificada',
+          segment: item.segment || 'Estabelecimento',
+          city: item.city || '',
+          uf: item.uf || '',
+          reports: [],
+        });
+      }
+      map.get(estId).reports.push(item);
+    });
+
+    return Array.from(map.values())
+      .filter((group) => {
+        if (selectedUnitId !== 'ALL' && group.id !== String(selectedUnitId)) {
+          return false;
+        }
+        const q = search.trim().toLowerCase();
+        if (!q) return true;
+
+        const unitMatch =
+          group.name.toLowerCase().includes(q) ||
+          group.city.toLowerCase().includes(q) ||
+          group.segment.toLowerCase().includes(q);
+
+        const reportMatch = group.reports.some((r) => {
+          const title = String(r.template_title || r.title || '').toLowerCase();
+          const consultant = String(
+            r.consultant_name || r.inspector_name || ''
+          ).toLowerCase();
+          return (
+            title.includes(q) ||
+            consultant.includes(q) ||
+            String(r.id).includes(q)
+          );
+        });
+
+        return unitMatch || reportMatch;
+      })
+      .sort((a, b) => b.reports.length - a.reports.length);
+  }, [establishments, receivedInspections, search, selectedUnitId]);
+
+  function toggleExpandUnit(unitId) {
+    setExpandedUnitIds((prev) => ({
+      ...prev,
+      [unitId]: !prev[unitId],
+    }));
+  }
+
+  async function handleDownloadReport(group, reportItem) {
+    const downloadKey = `${group.id}-${reportItem.id}`;
     try {
-      setExporting(true);
-      const rowsHtml = establishments
-        .map((u) => {
-          const score =
-            u.conformity_score !== null && u.conformity_score !== undefined
-              ? `${Math.round(Number(u.conformity_score))}%`
-              : '—';
-          return `
-            <tr>
-              <td style="padding:8px;border-bottom:1px solid #e5e5e0;">${
-                u.trade_name || 'Unidade'
-              }</td>
-              <td style="padding:8px;border-bottom:1px solid #e5e5e0;">${
-                u.segment || '—'
-              }</td>
-              <td style="padding:8px;border-bottom:1px solid #e5e5e0;font-weight:bold;color:#1E6B5C;">${score}</td>
-            </tr>
-          `;
-        })
-        .join('');
+      setDownloadingId(downloadKey);
 
-      const html = `
+      let detailedReport = reportItem;
+      try {
+        const fetched = await adminApiService.getInspectionDetails(reportItem.id);
+        if (fetched && typeof fetched === 'object') {
+          detailedReport = { ...reportItem, ...fetched };
+        }
+      } catch {
+        // Usa os dados já carregados caso o endpoint de detalhe não esteja disponível
+      }
+
+      const conformity = getConformityValue(detailedReport);
+      const consultant =
+        detailedReport.consultant_name ||
+        detailedReport.inspector_name ||
+        'Consultor(a)';
+      const checklistTitle =
+        detailedReport.template_title ||
+        detailedReport.title ||
+        'Relatório de Inspeção Sanitária';
+      const dateStr = getInspectionDate(detailedReport);
+
+      const htmlContent = `
         <html>
-          <body style="font-family: Arial, sans-serif; color: #0B343E; padding: 28px;">
-            <div style="background:#0B343E;color:#FAF8F3;padding:20px;border-radius:12px;">
-              <div style="color:#D4B05E;font-size:11px;font-weight:bold;letter-spacing:1px;">NUTRYSAN CONSULTORIA SANITÁRIA</div>
-              <h1 style="margin:6px 0 4px;font-size:22px;">Relatório Gerencial de Conformidade</h1>
-              <p style="margin:0;font-size:12px;color:#C7D5D9;">Gerado por ${
-                adminUser.name
-              } · ${new Date().toLocaleDateString('pt-BR')}</p>
+          <head>
+            <meta charset="utf-8" />
+            <style>
+              body { font-family: Arial, sans-serif; padding: 24px; color: #0B343E; }
+              .header { background: #072C35; color: #FAF8F3; padding: 18px; border-radius: 10px; margin-bottom: 18px; }
+              .kicker { color: #D4B05E; font-size: 11px; font-weight: bold; letter-spacing: 1px; }
+              .title { font-size: 20px; font-weight: bold; margin: 4px 0 0; }
+              .box { border: 1px solid #E2DFD7; border-radius: 8px; padding: 14px; margin-bottom: 14px; }
+              .row { margin-bottom: 8px; font-size: 13px; }
+              .label { font-weight: bold; }
+            </style>
+          </head>
+          <body>
+            <div class="header">
+              <div class="kicker">NUTRYSAN · RELATÓRIO RECEBIDO</div>
+              <div class="title">${escapeHtml(group.name)}</div>
             </div>
-
-            <div style="display:flex;gap:16px;margin:20px 0;">
-              <div style="flex:1;border:1px solid #e5e5e0;border-radius:10px;padding:14px;">
-                <div style="font-size:11px;color:#5E6E73;">CONFORMIDADE MÉDIA</div>
-                <div style="font-size:26px;font-weight:bold;color:#1E6B5C;">${averageConformity}%</div>
-              </div>
-              <div style="flex:1;border:1px solid #e5e5e0;border-radius:10px;padding:14px;">
-                <div style="font-size:11px;color:#5E6E73;">VISTORIAS CONCLUÍDAS</div>
-                <div style="font-size:26px;font-weight:bold;">${
-                  completedInspections.length
-                }</div>
-              </div>
+            <div class="box">
+              <div class="row"><span class="label">Protocolo:</span> INS-${escapeHtml(String(reportItem.id).padStart(4, '0'))}</div>
+              <div class="row"><span class="label">Checklist:</span> ${escapeHtml(checklistTitle)}</div>
+              <div class="row"><span class="label">Consultor(a):</span> ${escapeHtml(consultant)}</div>
+              <div class="row"><span class="label">Data de envio:</span> ${escapeHtml(dateStr)}</div>
+              <div class="row"><span class="label">Conformidade:</span> ${conformity !== null ? `${conformity}%` : 'Não informada'}</div>
             </div>
-
-            <h3 style="margin-top:20px;">Desempenho por Estabelecimento</h3>
-            <table style="width:100%;border-collapse:collapse;font-size:13px;">
-              <thead>
-                <tr style="background:#F4F2EC;text-align:left;">
-                  <th style="padding:8px;">Unidade</th>
-                  <th style="padding:8px;">Segmento</th>
-                  <th style="padding:8px;">Conformidade</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${
-                  rowsHtml ||
-                  '<tr><td colspan="3" style="padding:12px;">Nenhuma unidade cadastrada.</td></tr>'
-                }
-              </tbody>
-            </table>
           </body>
         </html>
       `;
 
-      const { uri } = await Print.printToFileAsync({ html });
-      if (await Sharing.isAvailableAsync()) {
-        await Sharing.shareAsync(uri, {
-          mimeType: 'application/pdf',
-          dialogTitle: 'Compartilhar Relatório Gerencial Nutrysan',
-        });
+      let PrintModule = null;
+      let SharingModule = null;
+
+      try {
+        PrintModule = await import('expo-print');
+        SharingModule = await import('expo-sharing');
+      } catch {
+        PrintModule = null;
+        SharingModule = null;
+      }
+
+      if (PrintModule?.printToFileAsync) {
+        const { uri } = await PrintModule.printToFileAsync({ html: htmlContent });
+
+        if (SharingModule?.isAvailableAsync && (await SharingModule.isAvailableAsync())) {
+          await SharingModule.shareAsync(uri, {
+            mimeType: 'application/pdf',
+            dialogTitle: `Baixar relatório · ${group.name}`,
+            UTI: 'com.adobe.pdf',
+          });
+        } else {
+          Alert.alert(
+            'Relatório gerado',
+            `Arquivo PDF salvo em:\n${uri}`
+          );
+        }
       } else {
-        Alert.alert('PDF gerado', `Arquivo salvo em: ${uri}`);
+        Alert.alert(
+          'Relatório pronto',
+          `Unidade: ${group.name}\nChecklist: ${checklistTitle}\nConsultor(a): ${consultant}\nData: ${dateStr}\nConformidade: ${
+            conformity !== null ? `${conformity}%` : '—'
+          }`
+        );
       }
     } catch {
-      Alert.alert('Erro', 'Não foi possível exportar o PDF consolidado.');
+      Alert.alert(
+        'Erro ao baixar relatório',
+        'Não foi possível gerar ou compartilhar o arquivo deste relatório.'
+      );
     } finally {
-      setExporting(false);
+      setDownloadingId(null);
     }
   }
 
@@ -188,218 +285,264 @@ export default function AdminReportsScreen({ navigation, route }) {
     <View style={styles.root}>
       <StatusBar style="light" backgroundColor="#072C35" />
 
+      {/* Cabeçalho */}
+      <View style={styles.header}>
+        <TouchableOpacity
+          style={styles.backRow}
+          onPress={() =>
+            navigation.navigate('AdminOverview', { user: adminUser })
+          }
+        >
+          <Ionicons name="chevron-back" size={18} color="#D4B05E" />
+          <Text style={styles.backText}>Visão geral</Text>
+        </TouchableOpacity>
+
+        <Text style={styles.kicker}>07 · RECEBIMENTO DE RELATÓRIOS</Text>
+        <Text style={styles.title}>Relatórios por unidade</Text>
+        <Text style={styles.subtitle}>
+          Consulte os relatórios recebidos organizados por estabelecimento e
+          baixe o arquivo.
+        </Text>
+      </View>
+
+      {/* Filtro rápido por estabelecimento */}
+      {establishments.length > 0 && (
+        <View style={styles.filterBar}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.filterScroll}
+          >
+            <TouchableOpacity
+              style={[
+                styles.unitChip,
+                selectedUnitId === 'ALL' && styles.unitChipActive,
+              ]}
+              onPress={() => setSelectedUnitId('ALL')}
+            >
+              <Text
+                style={[
+                  styles.unitChipText,
+                  selectedUnitId === 'ALL' && styles.unitChipTextActive,
+                ]}
+              >
+                Todas as unidades
+              </Text>
+            </TouchableOpacity>
+
+            {establishments.map((est) => {
+              const id = String(est.id);
+              const active = selectedUnitId === id;
+              return (
+                <TouchableOpacity
+                  key={id}
+                  style={[
+                    styles.unitChip,
+                    active && styles.unitChipActive,
+                  ]}
+                  onPress={() => {
+                    setSelectedUnitId(id);
+                    setExpandedUnitIds((prev) => ({ ...prev, [id]: true }));
+                  }}
+                >
+                  <Text
+                    style={[
+                      styles.unitChipText,
+                      active && styles.unitChipTextActive,
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {est.trade_name || est.name || 'Unidade'}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        </View>
+      )}
+
+      {/* Busca */}
+      <View style={styles.searchSection}>
+        <View style={styles.searchBox}>
+          <Ionicons name="search-outline" size={18} color="#6C7D82" />
+          <TextInput
+            style={styles.searchInput}
+            placeholder="Buscar estabelecimento, consultor(a) ou checklist..."
+            placeholderTextColor="#8A999E"
+            value={search}
+            onChangeText={setSearch}
+          />
+          {search.length > 0 && (
+            <TouchableOpacity onPress={() => setSearch('')}>
+              <Ionicons name="close-circle" size={18} color="#8A999E" />
+            </TouchableOpacity>
+          )}
+        </View>
+      </View>
+
+      {/* Lista organizada por estabelecimento */}
       <ScrollView
         style={styles.scroll}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
         }
       >
-        {/* Cabeçalho */}
-        <View style={styles.header}>
-          <View style={styles.headerTopRow}>
-            <TouchableOpacity
-              style={styles.backRow}
-              onPress={() =>
-                navigation.navigate('AdminOverview', { user: adminUser })
-              }
-            >
-              <Ionicons name="chevron-back" size={18} color="#D4B05E" />
-              <Text style={styles.backText}>Visão geral</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.exportPill}
-              activeOpacity={0.85}
-              onPress={handleExportConsolidatedPdf}
-              disabled={exporting}
-            >
-              <Ionicons name="download-outline" size={15} color="#0B343E" />
-              <Text style={styles.exportPillText}>
-                {exporting ? 'Gerando...' : 'Exportar PDF'}
-              </Text>
-            </TouchableOpacity>
+        {loading ? (
+          <View style={styles.emptyCard}>
+            <ActivityIndicator size="small" color="#1E6B5C" />
+            <Text style={styles.emptyText}>
+              Carregando relatórios por estabelecimento...
+            </Text>
           </View>
-
-          <Text style={styles.kicker}>06 · RELATÓRIOS E INDICADORES</Text>
-          <Text style={styles.title}>Conformidade e evolução</Text>
-          <Text style={styles.subtitle}>
-            Acompanhe o índice sanitário das unidades e acesse os laudos de
-            visita.
-          </Text>
-        </View>
-
-        {/* Seletor de período */}
-        <View style={styles.periodBar}>
-          {PERIOD_FILTERS.map((item) => {
-            const selected = period === item.key;
+        ) : groupedByEstablishment.length === 0 ? (
+          <View style={styles.emptyCard}>
+            <Ionicons name="folder-open-outline" size={30} color="#8A999E" />
+            <Text style={styles.emptyTitle}>Nenhum relatório encontrado</Text>
+            <Text style={styles.emptyText}>
+              Os relatórios enviados aparecerão agrupados por unidade aqui.
+            </Text>
+          </View>
+        ) : (
+          groupedByEstablishment.map((group) => {
+            const isExpanded = Boolean(expandedUnitIds[group.id]);
             return (
-              <TouchableOpacity
-                key={item.key}
-                style={[styles.periodPill, selected && styles.periodPillActive]}
-                onPress={() => setPeriod(item.key)}
-              >
-                <Text
-                  style={[
-                    styles.periodPillText,
-                    selected && styles.periodPillTextActive,
-                  ]}
+              <View key={group.id} style={styles.groupCard}>
+                <TouchableOpacity
+                  style={styles.groupHeader}
+                  activeOpacity={0.8}
+                  onPress={() => toggleExpandUnit(group.id)}
                 >
-                  {item.label}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
+                  <View style={styles.groupIconBox}>
+                    <Ionicons
+                      name="storefront-outline"
+                      size={20}
+                      color="#1E6B5C"
+                    />
+                  </View>
 
-        <View style={styles.body}>
-          {loading ? (
-            <View style={styles.emptyCard}>
-              <ActivityIndicator size="small" color="#1E6B5C" />
-              <Text style={styles.emptyText}>Consolidando relatórios...</Text>
-            </View>
-          ) : (
-            <>
-              {/* Cartão principal de média geral */}
-              <View style={styles.summaryCard}>
-                <Text style={styles.summaryKicker}>
-                  CONFORMIDADE MÉDIA DA REDE
-                </Text>
-                <View style={styles.scoreRow}>
-                  <Text style={styles.scoreBig}>{averageConformity}%</Text>
-                  <View style={styles.badgeGood}>
-                    <Text style={styles.badgeGoodText}>
-                      {completedInspections.length} visita(s) concluída(s)
+                  <View style={styles.groupInfo}>
+                    <Text style={styles.groupTitle}>{group.name}</Text>
+                    <Text style={styles.groupMeta}>
+                      {group.segment}
+                      {group.city
+                        ? ` · ${group.city}${group.uf ? `/${group.uf}` : ''}`
+                        : ''}
                     </Text>
                   </View>
-                </View>
 
-                <View style={styles.progressTrack}>
-                  <View
-                    style={[
-                      styles.progressFill,
-                      { width: `${Math.min(100, Math.max(0, averageConformity))}%` },
-                    ]}
-                  />
-                </View>
-              </View>
+                  <View style={styles.countPill}>
+                    <Text style={styles.countPillText}>
+                      {group.reports.length}{' '}
+                      {group.reports.length === 1 ? 'relatório' : 'relatórios'}
+                    </Text>
+                  </View>
 
-              {/* Evolução por estabelecimento */}
-              <Text style={styles.sectionTitle}>Desempenho por unidade</Text>
-
-              {establishments.length === 0 ? (
-                <View style={styles.emptyCard}>
-                  <Text style={styles.emptyText}>
-                    Nenhum estabelecimento cadastrado para comparar.
-                  </Text>
-                </View>
-              ) : (
-                <View style={styles.card}>
-                  {establishments.map((unit, idx) => {
-                    const score = Math.round(Number(unit.conformity_score || 0));
-                    return (
-                      <View key={unit.id}>
-                        <View style={styles.unitProgressRow}>
-                          <View style={styles.unitRowTop}>
-                            <Text style={styles.unitName}>
-                              {unit.trade_name}
-                            </Text>
-                            <Text style={styles.unitScore}>{score}%</Text>
-                          </View>
-                          <View style={styles.miniTrack}>
-                            <View
-                              style={[
-                                styles.miniFill,
-                                {
-                                  width: `${Math.min(100, Math.max(0, score))}%`,
-                                },
-                              ]}
-                            />
-                          </View>
-                        </View>
-                        {idx < establishments.length - 1 && (
-                          <View style={styles.divider} />
-                        )}
-                      </View>
-                    );
-                  })}
-                </View>
-              )}
-
-              {/* Últimos relatórios de visita (abre Tela 11) */}
-              <Text style={styles.sectionTitle}>Relatórios de visita</Text>
-
-              {inspections.length === 0 ? (
-                <View style={styles.emptyCard}>
                   <Ionicons
-                    name="document-text-outline"
-                    size={28}
-                    color="#8A999E"
+                    name={isExpanded ? 'chevron-up' : 'chevron-down'}
+                    size={18}
+                    color="#5E6E73"
                   />
-                  <Text style={styles.emptyText}>
-                    Nenhuma visita registrada ainda.
-                  </Text>
-                </View>
-              ) : (
-                inspections.map((insp) => {
-                  const score =
-                    insp.conformity_score !== null &&
-                    insp.conformity_score !== undefined
-                      ? `${Math.round(Number(insp.conformity_score))}%`
-                      : 'Em andamento';
+                </TouchableOpacity>
 
-                  return (
-                    <TouchableOpacity
-                      key={insp.id}
-                      style={styles.visitCard}
-                      activeOpacity={0.8}
-                      onPress={() =>
-                        navigation.navigate('AdminVisitReport', {
-                          user: adminUser,
-                          inspectionId: insp.id,
-                          inspection: insp,
-                        })
-                      }
-                    >
-                      <View style={styles.visitIconBox}>
-                        <Ionicons
-                          name="document-text-outline"
-                          size={20}
-                          color="#1E6B5C"
-                        />
-                      </View>
+                {isExpanded && (
+                  <View style={styles.reportsList}>
+                    {group.reports.length === 0 ? (
+                      <Text style={styles.noReportText}>
+                        Nenhum relatório recebido para esta unidade ainda.
+                      </Text>
+                    ) : (
+                      group.reports.map((rep, idx) => {
+                        const conformity = getConformityValue(rep);
+                        const consultant =
+                          rep.consultant_name ||
+                          rep.inspector_name ||
+                          'Consultor(a)';
+                        const dateStr = getInspectionDate(rep);
+                        const downloadKey = `${group.id}-${rep.id}`;
+                        const isDownloading = downloadingId === downloadKey;
 
-                      <View style={styles.visitInfo}>
-                        <Text style={styles.visitUnit}>
-                          {insp.establishment_name ||
-                            insp.trade_name ||
-                            'Unidade'}
-                        </Text>
-                        <Text style={styles.visitMeta}>
-                          {insp.template_title || 'Checklist sanitário'} ·{' '}
-                          {String(
-                            insp.completed_at || insp.started_at || ''
-                          ).slice(0, 10)}
-                        </Text>
-                      </View>
+                        return (
+                          <View
+                            key={String(rep.id)}
+                            style={[
+                              styles.reportItem,
+                              idx < group.reports.length - 1 &&
+                                styles.reportItemBorder,
+                            ]}
+                          >
+                            <TouchableOpacity
+                              style={styles.reportMainRow}
+                              activeOpacity={0.8}
+                              onPress={() =>
+                                navigation.navigate('AdminVisitReport', {
+                                  user: adminUser,
+                                  establishment: group,
+                                  inspection: rep,
+                                })
+                              }
+                            >
+                              <View style={{ flex: 1, paddingRight: 8 }}>
+                                <Text style={styles.reportCode}>
+                                  REL-{String(rep.id).padStart(4, '0')} ·{' '}
+                                  {dateStr}
+                                </Text>
+                                <Text style={styles.reportTitle}>
+                                  {rep.template_title ||
+                                    rep.title ||
+                                    'Relatório de inspeção'}
+                                </Text>
+                                <Text style={styles.reportSub}>
+                                  Enviado por {consultant}
+                                  {conformity !== null
+                                    ? ` · Conformidade ${conformity}%`
+                                    : ''}
+                                </Text>
+                              </View>
+                            </TouchableOpacity>
 
-                      <View style={styles.visitRight}>
-                        <Text style={styles.visitScore}>{score}</Text>
-                        <Ionicons
-                          name="chevron-forward"
-                          size={16}
-                          color="#6C7D82"
-                        />
-                      </View>
-                    </TouchableOpacity>
-                  );
-                })
-              )}
-            </>
-          )}
-        </View>
+                            <TouchableOpacity
+                              style={styles.downloadBtn}
+                              activeOpacity={0.8}
+                              disabled={isDownloading}
+                              onPress={() => handleDownloadReport(group, rep)}
+                            >
+                              {isDownloading ? (
+                                <ActivityIndicator
+                                  size="small"
+                                  color="#0B343E"
+                                />
+                              ) : (
+                                <>
+                                  <Ionicons
+                                    name="download-outline"
+                                    size={16}
+                                    color="#0B343E"
+                                  />
+                                  <Text style={styles.downloadBtnText}>
+                                    Baixar
+                                  </Text>
+                                </>
+                              )}
+                            </TouchableOpacity>
+                          </View>
+                        );
+                      })
+                    )}
+                  </View>
+                )}
+              </View>
+            );
+          })
+        )}
       </ScrollView>
+
+      <AdminBottomTabBar
+        navigation={navigation}
+        activeRoute="AdminOverview"
+        user={adminUser}
+      />
     </View>
   );
 }
@@ -408,47 +551,22 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#FAF8F3',
   },
-  scroll: {
-    flex: 1,
-  },
-  scrollContent: {
-    paddingBottom: 36,
-  },
   header: {
     backgroundColor: '#072C35',
     paddingHorizontal: 22,
     paddingTop: Platform.OS === 'ios' ? 54 : 42,
-    paddingBottom: 24,
-  },
-  headerTopRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 14,
+    paddingBottom: 22,
   },
   backRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
+    marginBottom: 14,
   },
   backText: {
     fontSize: 13,
     fontWeight: '600',
     color: '#D4B05E',
-  },
-  exportPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#D4B05E',
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 999,
-    gap: 5,
-  },
-  exportPillText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#0B343E',
   },
   kicker: {
     fontSize: 11,
@@ -469,190 +587,185 @@ const styles = StyleSheet.create({
     color: '#C7D5D9',
     lineHeight: 19,
   },
-  periodBar: {
-    flexDirection: 'row',
+  filterBar: {
     backgroundColor: '#FFFFFF',
     borderBottomWidth: 1,
     borderBottomColor: '#ECECE6',
-    paddingHorizontal: 20,
     paddingVertical: 10,
+  },
+  filterScroll: {
+    paddingHorizontal: 20,
     gap: 8,
   },
-  periodPill: {
+  unitChip: {
     paddingHorizontal: 13,
     paddingVertical: 7,
     borderRadius: 999,
     backgroundColor: '#F3F1EA',
+    maxWidth: 200,
   },
-  periodPillActive: {
+  unitChipActive: {
     backgroundColor: '#0B343E',
   },
-  periodPillText: {
-    fontSize: 12,
+  unitChipText: {
+    fontSize: 12.5,
     fontWeight: '600',
     color: '#5E6E73',
   },
-  periodPillTextActive: {
+  unitChipTextActive: {
     color: '#FAF8F3',
   },
-  body: {
+  searchSection: {
     paddingHorizontal: 20,
-    paddingTop: 18,
+    paddingTop: 14,
+    paddingBottom: 6,
+  },
+  searchBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E4E1D8',
+    paddingHorizontal: 12,
+    height: 44,
+    gap: 8,
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: 14,
+    color: '#0B343E',
+  },
+  scroll: {
+    flex: 1,
+  },
+  listContent: {
+    paddingHorizontal: 20,
+    paddingTop: 10,
+    paddingBottom: 28,
   },
   emptyCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: 16,
-    padding: 24,
+    padding: 28,
     alignItems: 'center',
     borderWidth: 1,
     borderColor: '#ECECE6',
     gap: 6,
-    marginBottom: 16,
+  },
+  emptyTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#0B343E',
+    marginTop: 4,
   },
   emptyText: {
     fontSize: 13,
     color: '#6C7D82',
     textAlign: 'center',
   },
-  summaryCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 18,
-    padding: 18,
-    borderWidth: 1,
-    borderColor: '#ECECE6',
-    marginBottom: 22,
-  },
-  summaryKicker: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.7,
-    color: '#6C7D82',
-    marginBottom: 8,
-  },
-  scoreRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 14,
-  },
-  scoreBig: {
-    fontSize: 38,
-    fontWeight: 'bold',
-    color: '#0B343E',
-  },
-  badgeGood: {
-    backgroundColor: '#E7F3EE',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 999,
-  },
-  badgeGoodText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#1E6B5C',
-  },
-  progressTrack: {
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: '#EFECE3',
-    overflow: 'hidden',
-  },
-  progressFill: {
-    height: '100%',
-    backgroundColor: '#1E6B5C',
-    borderRadius: 4,
-  },
-  sectionTitle: {
-    fontSize: 17,
-    fontWeight: 'bold',
-    color: '#0B343E',
-    fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
-    marginBottom: 10,
-  },
-  card: {
+  groupCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: 16,
-    paddingHorizontal: 16,
-    paddingVertical: 6,
     borderWidth: 1,
     borderColor: '#ECECE6',
-    marginBottom: 22,
-  },
-  unitProgressRow: {
-    paddingVertical: 12,
-  },
-  unitRowTop: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 7,
-  },
-  unitName: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#0B343E',
-  },
-  unitScore: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#1E6B5C',
-  },
-  miniTrack: {
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#EFECE3',
+    marginBottom: 12,
     overflow: 'hidden',
   },
-  miniFill: {
-    height: '100%',
-    backgroundColor: '#1E6B5C',
-    borderRadius: 3,
-  },
-  divider: {
-    height: 1,
-    backgroundColor: '#F2EFE7',
-  },
-  visitCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
+  groupHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
     padding: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#ECECE6',
-    marginBottom: 10,
+    gap: 10,
   },
-  visitIconBox: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
+  groupIconBox: {
+    width: 38,
+    height: 38,
+    borderRadius: 11,
     backgroundColor: '#EBF3F0',
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 12,
   },
-  visitInfo: {
+  groupInfo: {
     flex: 1,
-    paddingRight: 8,
   },
-  visitUnit: {
+  groupTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#0B343E',
+  },
+  groupMeta: {
+    fontSize: 12,
+    color: '#6C7D82',
+    marginTop: 1,
+  },
+  countPill: {
+    backgroundColor: '#E7F3EE',
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  countPillText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#1E6B5C',
+  },
+  reportsList: {
+    borderTopWidth: 1,
+    borderTopColor: '#F2EFE7',
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    backgroundColor: '#FCFBF7',
+  },
+  noReportText: {
+    fontSize: 12.5,
+    color: '#6C7D82',
+    paddingVertical: 10,
+  },
+  reportItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 11,
+    gap: 8,
+  },
+  reportItemBorder: {
+    borderBottomWidth: 1,
+    borderBottomColor: '#EFECE3',
+  },
+  reportMainRow: {
+    flex: 1,
+  },
+  reportCode: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#6C7D82',
+    marginBottom: 2,
+  },
+  reportTitle: {
     fontSize: 14,
     fontWeight: '700',
     color: '#0B343E',
     marginBottom: 2,
   },
-  visitMeta: {
+  reportSub: {
     fontSize: 12,
-    color: '#6C7D82',
+    color: '#5E6E73',
   },
-  visitRight: {
+  downloadBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    backgroundColor: '#FBF3DC',
+    borderWidth: 1,
+    borderColor: '#E5CE8E',
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 10,
+    gap: 4,
   },
-  visitScore: {
-    fontSize: 13,
+  downloadBtnText: {
+    fontSize: 12,
     fontWeight: '700',
-    color: '#1E6B5C',
+    color: '#0B343E',
   },
 });

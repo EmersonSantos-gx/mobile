@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useRef, useEffect } from 'react';
 import {
   View,
   Text,
@@ -10,6 +10,7 @@ import {
   Platform,
   Modal,
   ActivityIndicator,
+  RefreshControl,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
@@ -42,27 +43,44 @@ function getStatusBadgeLabel(status) {
 }
 
 export default function InspectionsScreen({ navigation, route }) {
+  const initialEst = route?.params?.establishment?.id
+    ? route.params.establishment
+    : null;
+
   const [establishments, setEstablishments] = useState([]);
-  const [selectedUnit, setSelectedUnit] = useState(
-    route?.params?.establishment?.id ? route.params.establishment : null
-  );
+  const [selectedUnit, setSelectedUnit] = useState(initialEst);
   const [inspections, setInspections] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [activeFilter, setActiveFilter] = useState(null);
   const [unitModalVisible, setUnitModalVisible] = useState(false);
   const [filterModalVisible, setFilterModalVisible] = useState(false);
 
-  const loadData = useCallback(async () => {
+  const selectedUnitIdRef = useRef(initialEst?.id ? String(initialEst.id) : null);
+  const hasLoadedOnceRef = useRef(false);
+
+  useEffect(() => {
+    const paramEst = route?.params?.establishment;
+    if (paramEst?.id && String(paramEst.id) !== selectedUnitIdRef.current) {
+      selectedUnitIdRef.current = String(paramEst.id);
+      setSelectedUnit(paramEst);
+    }
+  }, [route?.params?.establishment]);
+
+  const loadData = useCallback(async (isPullRefresh = false) => {
     try {
-      setLoading(true);
+      if (isPullRefresh) {
+        setRefreshing(true);
+      } else if (!hasLoadedOnceRef.current) {
+        setLoading(true);
+      }
+
       const [estRes, insRes] = await Promise.allSettled([
         api.get('/establishments'),
         api.get('/inspections'),
       ]);
-
-      let currentEst = selectedUnit;
 
       if (
         estRes.status === 'fulfilled' &&
@@ -80,18 +98,19 @@ export default function InspectionsScreen({ navigation, route }) {
 
         if (mappedUnits.length > 0) {
           const found = mappedUnits.find(
-            (u) => String(u.id) === String(currentEst?.id)
+            (u) => String(u.id) === String(selectedUnitIdRef.current)
           );
-          currentEst = found || mappedUnits[0];
-          setSelectedUnit(currentEst);
+          const nextUnit = found || mappedUnits[0];
+          selectedUnitIdRef.current = String(nextUnit.id);
+          setSelectedUnit(nextUnit);
         } else {
-          currentEst = null;
+          selectedUnitIdRef.current = null;
           setSelectedUnit(null);
         }
       } else {
         setEstablishments([]);
+        selectedUnitIdRef.current = null;
         setSelectedUnit(null);
-        currentEst = null;
       }
 
       if (
@@ -137,13 +156,15 @@ export default function InspectionsScreen({ navigation, route }) {
       setEstablishments([]);
       setInspections([]);
     } finally {
+      hasLoadedOnceRef.current = true;
       setLoading(false);
+      setRefreshing(false);
     }
-  }, [selectedUnit]);
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
-      loadData();
+      loadData(false);
     }, [loadData])
   );
 
@@ -238,6 +259,12 @@ export default function InspectionsScreen({ navigation, route }) {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => loadData(true)}
+          />
+        }
       >
         {/* Cabeçalho escuro padrão com botão quadrado ← e logo N */}
         <View style={styles.header}>
@@ -347,6 +374,8 @@ export default function InspectionsScreen({ navigation, route }) {
                   <Text
                     style={[styles.chipText, isActive && styles.chipTextActive]}
                     numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.82}
                   >
                     {chip.label}
                   </Text>
@@ -509,6 +538,7 @@ export default function InspectionsScreen({ navigation, route }) {
                     isSelected && styles.modalOptionSelected,
                   ]}
                   onPress={() => {
+                    selectedUnitIdRef.current = String(unit.id);
                     setSelectedUnit(unit);
                     setUnitModalVisible(false);
                   }}
@@ -524,7 +554,9 @@ export default function InspectionsScreen({ navigation, route }) {
                     </Text>
                     <Text style={styles.modalOptionSub}>
                       {unit.type}
-                      {unit.city ? ` · ${unit.city}${unit.uf ? `/${unit.uf}` : ''}` : ''}
+                      {unit.city
+                        ? ` · ${unit.city}${unit.uf ? `/${unit.uf}` : ''}`
+                        : ''}
                     </Text>
                   </View>
                   {isSelected && (
@@ -750,17 +782,17 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderRadius: 14,
     paddingVertical: 11,
-    paddingHorizontal: 12,
+    paddingHorizontal: 10,
     borderWidth: 1,
     borderColor: '#E8E5DC',
-    gap: 7,
+    gap: 5,
   },
   chipActive: {
     borderColor: '#1E6B5C',
     backgroundColor: '#F1F8F5',
   },
   chipText: {
-    fontSize: 13,
+    fontSize: 12.5,
     fontWeight: 'bold',
     color: '#0B343E',
     flex: 1,

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   View,
   Text,
@@ -8,9 +8,12 @@ import {
   ScrollView,
   Platform,
   Alert,
+  KeyboardAvoidingView,
+  Keyboard,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 function formatPhone(value = '') {
   const digits = value.replace(/\D/g, '').slice(0, 11);
@@ -25,6 +28,8 @@ function formatPhone(value = '') {
 }
 
 export default function RegisterEstablishmentStep2Screen({ navigation, route }) {
+  const insets = useSafeAreaInsets();
+  const scrollRef = useRef(null);
   const step1Data = route?.params?.step1Data || {};
   const extraApiData = route?.params?.extraCnpjData || {};
 
@@ -33,6 +38,32 @@ export default function RegisterEstablishmentStep2Screen({ navigation, route }) 
   const [phone, setPhone] = useState(
     extraApiData.phone ? formatPhone(extraApiData.phone) : ''
   );
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+
+  useEffect(() => {
+    const showEvent =
+      Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent =
+      Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+
+    const showSub = Keyboard.addListener(showEvent, (e) => {
+      setKeyboardHeight(e.endCoordinates?.height || 0);
+    });
+    const hideSub = Keyboard.addListener(hideEvent, () => {
+      setKeyboardHeight(0);
+    });
+
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
+
+  function scrollToField(yOffset) {
+    setTimeout(() => {
+      scrollRef.current?.scrollTo({ y: yOffset, animated: true });
+    }, 120);
+  }
 
   function handleSaveEstablishment() {
     if (!responsibleName.trim() || whatsapp.replace(/\D/g, '').length < 10) {
@@ -74,9 +105,26 @@ export default function RegisterEstablishmentStep2Screen({ navigation, route }) 
   }
 
   return (
-    <View style={styles.root}>
+    <KeyboardAvoidingView
+      style={styles.root}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+    >
       <StatusBar style="light" backgroundColor="#0B343E" />
-      <ScrollView contentContainerStyle={styles.content}>
+
+      <ScrollView
+        ref={scrollRef}
+        style={styles.scroll}
+        contentContainerStyle={[
+          styles.content,
+          {
+            paddingBottom:
+              Math.max(insets.bottom, 24) +
+              (keyboardHeight > 0 ? keyboardHeight * 0.45 : 24),
+          },
+        ]}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
         <View style={styles.header}>
           <TouchableOpacity
             style={styles.backRow}
@@ -96,8 +144,10 @@ export default function RegisterEstablishmentStep2Screen({ navigation, route }) 
           <TextInput
             style={styles.input}
             placeholder="Ex.: Marina Duarte"
+            placeholderTextColor="#8A999E"
             value={responsibleName}
             onChangeText={setResponsibleName}
+            onFocus={() => scrollToField(60)}
           />
 
           <Text style={styles.label}>WhatsApp *</Text>
@@ -105,8 +155,10 @@ export default function RegisterEstablishmentStep2Screen({ navigation, route }) 
             style={styles.input}
             keyboardType="phone-pad"
             placeholder="(82) 9 0000-0000"
+            placeholderTextColor="#8A999E"
             value={whatsapp}
             onChangeText={(v) => setWhatsapp(formatPhone(v))}
+            onFocus={() => scrollToField(130)}
           />
 
           <Text style={styles.label}>Telefone fixo (opcional)</Text>
@@ -114,8 +166,10 @@ export default function RegisterEstablishmentStep2Screen({ navigation, route }) 
             style={styles.input}
             keyboardType="phone-pad"
             placeholder="(82) 0000-0000"
+            placeholderTextColor="#8A999E"
             value={phone}
             onChangeText={(v) => setPhone(formatPhone(v))}
+            onFocus={() => scrollToField(200)}
           />
 
           <TouchableOpacity style={styles.btn} onPress={handleSaveEstablishment}>
@@ -123,13 +177,13 @@ export default function RegisterEstablishmentStep2Screen({ navigation, route }) 
           </TouchableOpacity>
         </View>
       </ScrollView>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
-
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#FAF8F3' },
-  content: { paddingBottom: 28 },
+  scroll: { flex: 1 },
+  content: { flexGrow: 1 },
   header: {
     backgroundColor: '#0B343E',
     paddingHorizontal: 22,
@@ -157,6 +211,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     height: 46,
     fontSize: 15,
+    color: '#0B343E',
     marginBottom: 14,
   },
   btn: {
