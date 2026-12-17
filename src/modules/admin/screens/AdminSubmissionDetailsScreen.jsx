@@ -14,6 +14,7 @@ import {
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { adminApiService } from '../services/adminApiService';
+import AdminBottomTabBar from '../../../shared/components/AdminBottomTabBar';
 
 const QUICK_REASONS = [
   'Falta evidência fotográfica em item não conforme',
@@ -333,6 +334,12 @@ export default function AdminSubmissionDetailsScreen({ navigation, route }) {
           )}
         </View>
       </ScrollView>
+
+      <AdminBottomTabBar
+        navigation={navigation}
+        activeRoute="AdminSync"
+        user={adminUser}
+      />
 
       {/* Modal Solicitar Reenvio */}
       <Modal

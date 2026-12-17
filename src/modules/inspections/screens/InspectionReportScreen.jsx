@@ -14,7 +14,6 @@ import {
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
-import api from '../../../services/api';
 import { fetchWithCache } from '../../../services/offlineSyncService';
 import { inspectionApiService } from '../services/inspectionApiService';
 import { shareInspectionPdf } from '../services/inspectionPdfService';
@@ -181,23 +180,22 @@ export default function InspectionReportScreen({ navigation, route }) {
 
     try {
       setSendingToAdmin(true);
-      const payload = {
+      const result = await inspectionApiService.sendReportToAdmin(report.id, {
         establishment_id: establishment?.id || null,
-        status: 'COMPLETED',
-        sync_status: 'SYNCED',
-        report_sent_at: new Date().toISOString(),
-      };
+        summary_notes: report.summary || '',
+      });
 
-      try {
-        await api.post(`/inspections/${report.id}/complete`, payload);
-      } catch {
-        await api.put(`/inspections/${report.id}`, payload);
+      if (result?.pendingSync) {
+        Alert.alert(
+          'Salvo na fila offline',
+          'Sem conexão no momento. O relatório será enviado automaticamente ao Painel Admin assim que a internet voltar.'
+        );
+      } else {
+        Alert.alert(
+          'Enviado ao Painel Admin',
+          'O relatório foi sincronizado e ficará disponível em Sync · Monitoramento de envios e em Recebimento de relatórios por estabelecimento.'
+        );
       }
-
-      Alert.alert(
-        'Enviado ao Painel Admin',
-        'O relatório foi sincronizado e ficará disponível em Sync · Monitoramento de envios e em Recebimento de relatórios por estabelecimento.'
-      );
     } catch {
       Alert.alert(
         'Erro ao enviar',

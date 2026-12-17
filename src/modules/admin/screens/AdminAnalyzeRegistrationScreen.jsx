@@ -12,6 +12,7 @@ import {
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { adminApiService } from '../services/adminApiService';
+import AdminBottomTabBar from '../../../shared/components/AdminBottomTabBar';
 
 const ROLE_OPTIONS = [
   {
@@ -338,6 +339,12 @@ export default function AdminAnalyzeRegistrationScreen({ navigation, route }) {
           </View>
         </View>
       </ScrollView>
+
+      <AdminBottomTabBar
+        navigation={navigation}
+        activeRoute="AdminUsers"
+        user={adminUser}
+      />
     </View>
   );
 }

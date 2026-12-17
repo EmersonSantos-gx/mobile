@@ -16,6 +16,7 @@ import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { adminApiService } from '../services/adminApiService';
 import api from '../../../services/api';
+import AdminBottomTabBar from '../../../shared/components/AdminBottomTabBar';
 
 const SEGMENTS = [
   'Restaurantes',
@@ -334,6 +335,12 @@ export default function AdminChecklistsScreen({ navigation, route }) {
           })
         )}
       </ScrollView>
+
+      <AdminBottomTabBar
+        navigation={navigation}
+        activeRoute="AdminOverview"
+        user={adminUser}
+      />
 
       {/* Modal Criar Novo Modelo */}
       <Modal

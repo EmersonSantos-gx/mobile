@@ -14,6 +14,7 @@ import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { adminApiService } from '../services/adminApiService';
 import api from '../../../services/api';
+import AdminBottomTabBar from '../../../shared/components/AdminBottomTabBar';
 
 let Print = null;
 let Sharing = null;
@@ -408,6 +409,12 @@ export default function AdminVisitReportScreen({ navigation, route }) {
           )}
         </View>
       </ScrollView>
+
+      <AdminBottomTabBar
+        navigation={navigation}
+        activeRoute="AdminSync"
+        user={adminUser}
+      />
     </View>
   );
 }

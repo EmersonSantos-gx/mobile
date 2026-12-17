@@ -16,16 +16,9 @@ import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { inspectionApiService } from '../services/inspectionApiService';
+import BottomTabBar from '../../../shared/components/BottomTabBar';
 
 const { width } = Dimensions.get('window');
-
-const TABS = [
-  { id: 'home', label: 'Início', icon: 'home-outline' },
-  { id: 'inspections', label: 'Inspeções', icon: 'clipboard-outline' },
-  { id: 'plans', label: 'Planos', icon: 'git-branch-outline' },
-  { id: 'documents', label: 'Documentos', icon: 'folder-outline' },
-  { id: 'profile', label: 'Perfil', icon: 'person-outline' },
-];
 
 const OPTIONS = [
   { key: 'CONFORMING', label: 'Conforme' },
@@ -34,7 +27,6 @@ const OPTIONS = [
 ];
 
 export default function InspectionExecutionScreen({ navigation, route }) {
-  const [activeTab, setActiveTab] = useState('inspections');
   const establishment = route?.params?.establishment || {
     id: '1',
     name: 'Dev & Code',
@@ -87,6 +79,13 @@ export default function InspectionExecutionScreen({ navigation, route }) {
     mediaAsset: null,
   };
 
+  const hasMedia = Boolean(currentAnswer.mediaAsset);
+  const isVideoAttached =
+    currentAnswer.mediaAsset?.type === 'video' ||
+    Boolean(currentAnswer.mediaAsset?.mimeType?.startsWith('video/'));
+
+  const isObservationRequired = hasMedia;
+
   const savedCount = useMemo(
     () => Object.values(answers).filter((a) => Boolean(a?.saved)).length,
     [answers]
@@ -110,29 +109,76 @@ export default function InspectionExecutionScreen({ navigation, route }) {
     }));
   }
 
-  async function handleAttachPhoto() {
+  async function pickFromGallery() {
     try {
       const permission =
         await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!permission.granted) {
         Alert.alert(
           'Permissão necessária',
-          'Permita o acesso à galeria para anexar a foto de evidência.'
+          'Permita o acesso à galeria para anexar foto ou vídeo de evidência.'
         );
         return;
       }
 
       const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images'],
-        quality: 0.8,
+        mediaTypes: ['images', 'videos'],
+        quality: 0.75,
+        videoMaxDuration: 30,
       });
 
       if (!result.canceled && result.assets?.length) {
         updateCurrentDraft({ mediaAsset: result.assets[0] });
       }
     } catch {
-      Alert.alert('Erro', 'Não foi possível anexar a foto.');
+      Alert.alert('Erro', 'Não foi possível anexar a mídia da galeria.');
     }
+  }
+
+  async function captureWithCamera() {
+    try {
+      const permission = await ImagePicker.requestCameraPermissionsAsync();
+      if (!permission.granted) {
+        Alert.alert(
+          'Permissão necessária',
+          'Permita o acesso à câmera para tirar foto ou gravar vídeo.'
+        );
+        return;
+      }
+
+      const result = await ImagePicker.launchCameraAsync({
+        mediaTypes: ['images', 'videos'],
+        quality: 0.75,
+        videoMaxDuration: 30,
+      });
+
+      if (!result.canceled && result.assets?.length) {
+        updateCurrentDraft({ mediaAsset: result.assets[0] });
+      }
+    } catch {
+      Alert.alert('Erro', 'Não foi possível abrir a câmera.');
+    }
+  }
+
+  function handleAttachMedia() {
+    Alert.alert(
+      'Anexar evidência',
+      'Escolha como deseja enviar a foto ou o vídeo (máx. 30s):',
+      [
+        { text: 'Câmera (foto / vídeo)', onPress: captureWithCamera },
+        { text: 'Galeria (foto / vídeo)', onPress: pickFromGallery },
+        ...(hasMedia
+          ? [
+              {
+                text: 'Remover anexo',
+                style: 'destructive',
+                onPress: () => updateCurrentDraft({ mediaAsset: null }),
+              },
+            ]
+          : []),
+        { text: 'Cancelar', style: 'cancel' },
+      ]
+    );
   }
 
   async function handleSaveAndNext() {
@@ -150,8 +196,18 @@ export default function InspectionExecutionScreen({ navigation, route }) {
       !currentAnswer.mediaAsset
     ) {
       Alert.alert(
-        'Foto obrigatória',
-        'Para respostas "Não conforme", anexe uma foto de evidência antes de avançar.'
+        'Evidência obrigatória',
+        'Para respostas "Não conforme", anexe uma foto ou vídeo de evidência antes de avançar.'
+      );
+      return;
+    }
+
+    if (hasMedia && !String(currentAnswer.observation || '').trim()) {
+      Alert.alert(
+        'Justificativa obrigatória',
+        `Ao anexar ${
+          isVideoAttached ? 'um vídeo' : 'uma foto'
+        }, é obrigatório justificar o motivo no campo de observação antes de avançar.`
       );
       return;
     }
@@ -166,7 +222,7 @@ export default function InspectionExecutionScreen({ navigation, route }) {
             currentQuestion.id,
             {
               status: currentAnswer.status,
-              observation: currentAnswer.observation || '',
+              observation: String(currentAnswer.observation || '').trim(),
             }
           );
 
@@ -185,6 +241,7 @@ export default function InspectionExecutionScreen({ navigation, route }) {
         ...answers,
         [currentQuestion.id]: {
           ...currentAnswer,
+          observation: String(currentAnswer.observation || '').trim(),
           saved: true,
         },
       };
@@ -222,7 +279,7 @@ export default function InspectionExecutionScreen({ navigation, route }) {
 
       <KeyboardAvoidingView
         style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
         <ScrollView
           style={styles.scrollView}
@@ -336,43 +393,85 @@ export default function InspectionExecutionScreen({ navigation, route }) {
               })}
             </View>
 
-            {/* Observação */}
-            <View style={styles.obsHeaderRow}>
-              <Text style={styles.obsLabel}>Observação</Text>
-              <Text style={styles.obsOptional}>Opcional</Text>
-            </View>
-
-            <TextInput
-              style={styles.obsInput}
-              placeholder="Descreva o que foi observado..."
-              placeholderTextColor="#6C7D82"
-              value={currentAnswer.observation}
-              onChangeText={(txt) => updateCurrentDraft({ observation: txt })}
-            />
-
-            {/* Anexar foto */}
+            {/* Anexar foto ou vídeo */}
             <TouchableOpacity
               style={[
                 styles.photoBox,
-                currentAnswer.mediaAsset && styles.photoBoxAttached,
+                hasMedia && styles.photoBoxAttached,
               ]}
-              onPress={handleAttachPhoto}
+              onPress={handleAttachMedia}
               activeOpacity={0.8}
             >
-              <Ionicons name="camera-outline" size={22} color="#1E6B5C" />
+              {hasMedia && !isVideoAttached ? (
+                <Image
+                  source={{ uri: currentAnswer.mediaAsset.uri }}
+                  style={styles.mediaPreviewThumb}
+                  resizeMode="cover"
+                />
+              ) : (
+                <View style={styles.mediaIconCircle}>
+                  <Ionicons
+                    name={isVideoAttached ? 'videocam' : 'camera-outline'}
+                    size={22}
+                    color={isVideoAttached ? '#D4B05E' : '#1E6B5C'}
+                  />
+                </View>
+              )}
+
               <View style={styles.photoTextCol}>
                 <Text style={styles.photoTitle}>
-                  {currentAnswer.mediaAsset
-                    ? 'Foto anexada com sucesso'
-                    : 'Anexar foto'}
+                  {hasMedia
+                    ? isVideoAttached
+                      ? 'Vídeo anexado com sucesso'
+                      : 'Foto anexada com sucesso'
+                    : 'Anexar foto ou vídeo'}
                 </Text>
                 <Text style={styles.photoSub}>
-                  {currentAnswer.mediaAsset
-                    ? 'Toque para substituir a imagem'
-                    : 'Obrigatória para resposta "Não conforme"'}
+                  {hasMedia
+                    ? 'Toque para substituir ou remover o anexo'
+                    : 'Obrigatória para resposta "Não conforme" (vídeo máx. 30s)'}
                 </Text>
               </View>
+              <Ionicons name="chevron-forward" size={18} color="#5E6E73" />
             </TouchableOpacity>
+
+            {/* Observação / Justificativa obrigatória se houver mídia */}
+            <View style={styles.obsHeaderRow}>
+              <Text style={styles.obsLabel}>
+                {isObservationRequired
+                  ? 'Justificativa da evidência *'
+                  : 'Observação'}
+              </Text>
+              <Text
+                style={[
+                  styles.obsOptional,
+                  isObservationRequired && styles.obsRequiredBadge,
+                ]}
+              >
+                {isObservationRequired ? 'Obrigatória' : 'Opcional'}
+              </Text>
+            </View>
+
+            <TextInput
+              style={[
+                styles.obsInput,
+                isObservationRequired &&
+                  !String(currentAnswer.observation || '').trim() &&
+                  styles.obsInputRequired,
+              ]}
+              placeholder={
+                isObservationRequired
+                  ? `Explique o motivo ${
+                      isVideoAttached ? 'do vídeo' : 'da foto'
+                    } anexado(a)...`
+                  : 'Descreva o que foi observado...'
+              }
+              placeholderTextColor="#6C7D82"
+              multiline
+              textAlignVertical="top"
+              value={currentAnswer.observation}
+              onChangeText={(txt) => updateCurrentDraft({ observation: txt })}
+            />
 
             {/* Botão Salvar e avançar */}
             <TouchableOpacity
@@ -393,57 +492,14 @@ export default function InspectionExecutionScreen({ navigation, route }) {
         </ScrollView>
       </KeyboardAvoidingView>
 
-      {/* Barra inferior */}
-      <View style={styles.bottomTabBar}>
-        {TABS.map((tab) => {
-          const isActive = activeTab === tab.id;
-          return (
-            <TouchableOpacity
-              key={tab.id}
-              style={styles.tabItem}
-              onPress={() => {
-                setActiveTab(tab.id);
-                if (tab.id === 'home') {
-                  navigation.navigate('Home', {
-                    selectedEstablishment: establishment,
-                  });
-                } else if (tab.id === 'inspections') {
-                  navigation.navigate('InspectionReport', { establishment });
-                } else if (tab.id === 'plans') {
-                  navigation.navigate('PendingActions', { establishment });
-                } else if (tab.id === 'documents') {
-                  navigation.navigate('Documents', { establishment });
-                } else if (tab.id === 'profile') {
-                  navigation.navigate('Profile', { establishment });
-                }
-              }}
-              activeOpacity={0.7}
-            >
-              <View
-                style={[
-                  styles.tabIconWrapper,
-                  isActive && styles.tabIconWrapperActive,
-                ]}
-              >
-                <Ionicons
-                  name={tab.icon}
-                  size={21}
-                  color={isActive ? '#0B343E' : '#5E6E73'}
-                />
-              </View>
-              <Text
-                style={[styles.tabLabel, isActive && styles.tabLabelActive]}
-              >
-                {tab.label}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
+      <BottomTabBar
+        navigation={navigation}
+        activeRoute="Inspections"
+        establishment={establishment}
+      />
     </View>
   );
 }
-
 const styles = StyleSheet.create({
   root: {
     flex: 1,
@@ -627,6 +683,47 @@ const styles = StyleSheet.create({
   radioLabelSelected: {
     fontWeight: 'bold',
   },
+  photoBox: {
+    backgroundColor: '#EBF1EC',
+    borderRadius: 14,
+    padding: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginBottom: 16,
+  },
+  photoBoxAttached: {
+    borderWidth: 1,
+    borderColor: '#1E6B5C',
+    backgroundColor: '#E7F3EE',
+  },
+  mediaPreviewThumb: {
+    width: 44,
+    height: 44,
+    borderRadius: 10,
+    backgroundColor: '#D9E4DF',
+  },
+  mediaIconCircle: {
+    width: 44,
+    height: 44,
+    borderRadius: 10,
+    backgroundColor: '#0B343E',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  photoTextCol: {
+    flex: 1,
+  },
+  photoTitle: {
+    fontSize: 14,
+    fontWeight: 'bold',
+    color: '#0B343E',
+    marginBottom: 2,
+  },
+  photoSub: {
+    fontSize: 12,
+    color: '#5E6E73',
+  },
   obsHeaderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -642,42 +739,26 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: '#6C7D82',
   },
+  obsRequiredBadge: {
+    color: '#9B2C2C',
+    fontWeight: '700',
+  },
   obsInput: {
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#E2E0D8',
     borderRadius: 14,
-    height: 52,
+    minHeight: 84,
     paddingHorizontal: 14,
+    paddingTop: 12,
+    paddingBottom: 12,
     fontSize: 14,
     color: '#0B343E',
-    marginBottom: 14,
-  },
-  photoBox: {
-    backgroundColor: '#EBF1EC',
-    borderRadius: 14,
-    padding: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
     marginBottom: 18,
   },
-  photoBoxAttached: {
-    borderWidth: 1,
-    borderColor: '#1E6B5C',
-  },
-  photoTextCol: {
-    flex: 1,
-  },
-  photoTitle: {
-    fontSize: 14,
-    fontWeight: 'bold',
-    color: '#0B343E',
-    marginBottom: 2,
-  },
-  photoSub: {
-    fontSize: 12,
-    color: '#5E6E73',
+  obsInputRequired: {
+    borderColor: '#9B2C2C',
+    backgroundColor: '#FFF9F9',
   },
   saveNextButton: {
     backgroundColor: '#0B343E',
@@ -689,39 +770,6 @@ const styles = StyleSheet.create({
   saveNextText: {
     color: '#FAF8F3',
     fontSize: 16,
-    fontWeight: 'bold',
-  },
-  bottomTabBar: {
-    flexDirection: 'row',
-    backgroundColor: '#FFFFFF',
-    borderTopWidth: 1,
-    borderTopColor: '#ECECE6',
-    paddingTop: 10,
-    paddingBottom: Platform.OS === 'ios' ? 24 : 12,
-    paddingHorizontal: 8,
-  },
-  tabItem: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  tabIconWrapper: {
-    width: 44,
-    height: 30,
-    borderRadius: 15,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 4,
-  },
-  tabIconWrapperActive: {
-    backgroundColor: '#E3F1EC',
-  },
-  tabLabel: {
-    fontSize: 11,
-    color: '#5E6E73',
-  },
-  tabLabelActive: {
-    color: '#0B343E',
     fontWeight: 'bold',
   },
 });
