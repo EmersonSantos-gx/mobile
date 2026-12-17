@@ -1,36 +1,81 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as ImagePicker from 'expo-image-picker';
 import { Alert } from 'react-native';
+import api from '../../../services/api';
+import { compressEvidenceImage } from '../../../shared/utils/compressImage';
 
 const PROFILE_STORAGE_KEY = '@nutrysan:user_profile';
 
-const DEFAULT_PROFILE = {
-  fullName: 'Rafael Duarte',
-  email: 'rafael.duarte@example.com',
-  phone: '(82) 9 0000-0000',
-  roleTitle: 'Consultor sanitário',
-  expertiseArea: 'Segurança dos alimentos',
+const EMPTY_PROFILE = {
+  id: null,
+  fullName: '',
+  email: '',
+  phone: '',
+  roleTitle: 'Consultor(a) sanitário(a)',
+  expertiseArea: '',
   avatarUri: null,
+  role: null,
+  status: null,
+  pendingFields: 0,
 };
+
+function mapUserFromApi(apiUser) {
+  return {
+    id: apiUser.id || null,
+    fullName: apiUser.name || '',
+    email: apiUser.email || '',
+    phone: apiUser.phone || '',
+    roleTitle: apiUser.role_title || 'Consultor(a) sanitário(a)',
+    expertiseArea: apiUser.expertise_area || '',
+    avatarUri: apiUser.avatar_url || null,
+    role: apiUser.role || null,
+    status: apiUser.status || null,
+    pendingFields: 0,
+  };
+}
 
 export const profileService = {
   async getProfile() {
+    // 1. Prioriza os dados reais do usuário autenticado na VPS
+    try {
+      const { data } = await api.get('/auth/me');
+      const apiUser = data?.user;
+
+      if (apiUser) {
+        const mapped = mapUserFromApi(apiUser);
+        await AsyncStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(mapped));
+        return mapped;
+      }
+    } catch {
+      // Se estiver offline ou sem sessão momentânea, usa o cache local
+    }
+
+    // 2. Fallback para o último perfil salvo no dispositivo
     try {
       const saved = await AsyncStorage.getItem(PROFILE_STORAGE_KEY);
-      if (!saved) return DEFAULT_PROFILE;
-      return { ...DEFAULT_PROFILE, ...JSON.parse(saved) };
-    } catch (error) {
-      return DEFAULT_PROFILE;
+      if (saved) {
+        return { ...EMPTY_PROFILE, ...JSON.parse(saved) };
+      }
+    } catch {
+      // ignora erro de leitura local
     }
+
+    return EMPTY_PROFILE;
   },
 
   async saveProfile(updatedFields) {
     const current = await this.getProfile();
     const merged = { ...current, ...updatedFields };
     await AsyncStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(merged));
-
-    // Futuro: enviar foto para a API Node.js via FormData (PUT /users/me/avatar)
     return merged;
+  },
+
+  async clearProfile() {
+    try {
+      await AsyncStorage.removeItem(PROFILE_STORAGE_KEY);
+    } catch {
+      // ignora erro de remoção
+    }
   },
 
   async pickFromGallery() {
@@ -51,7 +96,10 @@ export const profileService = {
     });
 
     if (result.canceled || !result.assets?.length) return null;
-    return result.assets[0].uri;
+    return compressEvidenceImage(result.assets[0].uri, {
+      maxWidth: 600,
+      compress: 0.72,
+    });
   },
 
   async takePhoto() {
@@ -72,7 +120,10 @@ export const profileService = {
     });
 
     if (result.canceled || !result.assets?.length) return null;
-    return result.assets[0].uri;
+    return compressEvidenceImage(result.assets[0].uri, {
+      maxWidth: 600,
+      compress: 0.72,
+    });
   },
 
   openPhotoOptions(onSelectUri, hasPhoto = false) {

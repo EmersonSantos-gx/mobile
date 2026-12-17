@@ -17,41 +17,6 @@ import { useFocusEffect } from '@react-navigation/native';
 import api from '../../../services/api';
 import BottomTabBar from '../../../shared/components/BottomTabBar';
 
-const FALLBACK_ESTABLISHMENTS = [
-  { id: '1', name: 'Dev & Code', type: 'Restaurante', city: 'Maceió', uf: 'AL' },
-  { id: '2', name: 'Café do Centro', type: 'Cafeteria', city: 'Maceió', uf: 'AL' },
-  { id: '3', name: 'Sabor Natural', type: 'Restaurante', city: 'Maceió', uf: 'AL' },
-];
-
-const FALLBACK_INSPECTIONS = [
-  {
-    id: 'ins-1',
-    status: 'IN_PROGRESS',
-    dateLabel: 'Hoje, 10h30',
-    title: 'Boas práticas de cozinha',
-    subtitle: '18 de 24 perguntas',
-    answeredCount: 18,
-    totalCount: 24,
-    establishmentId: '1',
-  },
-  {
-    id: 'ins-2',
-    status: 'SCHEDULED',
-    dateLabel: '15 dez · 09h00',
-    title: 'Higiene das instalações',
-    subtitle: 'Cozinha · 16 perguntas',
-    establishmentId: '1',
-  },
-  {
-    id: 'ins-3',
-    status: 'DRAFT',
-    dateLabel: '13 dez · 16h20',
-    title: 'Controle de resíduos',
-    subtitle: 'Estoque · 8 perguntas',
-    establishmentId: '1',
-  },
-];
-
 function normalizeStatus(rawStatus) {
   const s = String(rawStatus || '').toUpperCase();
   if (s === 'IN_PROGRESS' || s === 'EM ANDAMENTO') return 'IN_PROGRESS';
@@ -77,11 +42,11 @@ function getStatusBadgeLabel(status) {
 }
 
 export default function InspectionsScreen({ navigation, route }) {
-  const [establishments, setEstablishments] = useState(FALLBACK_ESTABLISHMENTS);
+  const [establishments, setEstablishments] = useState([]);
   const [selectedUnit, setSelectedUnit] = useState(
-    route?.params?.establishment || FALLBACK_ESTABLISHMENTS[0]
+    route?.params?.establishment?.id ? route.params.establishment : null
   );
-  const [inspections, setInspections] = useState(FALLBACK_INSPECTIONS);
+  const [inspections, setInspections] = useState([]);
   const [loading, setLoading] = useState(false);
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -101,30 +66,37 @@ export default function InspectionsScreen({ navigation, route }) {
 
       if (
         estRes.status === 'fulfilled' &&
-        Array.isArray(estRes.value?.data) &&
-        estRes.value.data.length > 0
+        Array.isArray(estRes.value?.data)
       ) {
         const mappedUnits = estRes.value.data.map((u) => ({
           ...u,
           id: String(u.id),
           name: u.trade_name || u.name || 'Unidade',
-          type: u.segment || u.type || 'Restaurante',
-          city: u.city || 'Maceió',
-          uf: u.uf || 'AL',
+          type: u.segment || u.type || 'Estabelecimento',
+          city: u.city || '',
+          uf: u.uf || '',
         }));
         setEstablishments(mappedUnits);
 
-        const found = mappedUnits.find(
-          (u) => String(u.id) === String(currentEst?.id)
-        );
-        currentEst = found || mappedUnits[0];
-        setSelectedUnit(currentEst);
+        if (mappedUnits.length > 0) {
+          const found = mappedUnits.find(
+            (u) => String(u.id) === String(currentEst?.id)
+          );
+          currentEst = found || mappedUnits[0];
+          setSelectedUnit(currentEst);
+        } else {
+          currentEst = null;
+          setSelectedUnit(null);
+        }
+      } else {
+        setEstablishments([]);
+        setSelectedUnit(null);
+        currentEst = null;
       }
 
       if (
         insRes.status === 'fulfilled' &&
-        Array.isArray(insRes.value?.data) &&
-        insRes.value.data.length > 0
+        Array.isArray(insRes.value?.data)
       ) {
         const mappedIns = insRes.value.data.map((item) => {
           const normStatus = normalizeStatus(item.status);
@@ -153,14 +125,17 @@ export default function InspectionsScreen({ navigation, route }) {
             answeredCount: answered,
             totalCount: total,
             establishmentId: String(
-              item.establishment_id || item.establishmentId || currentEst.id
+              item.establishment_id || item.establishmentId || ''
             ),
           };
         });
         setInspections(mappedIns);
+      } else {
+        setInspections([]);
       }
     } catch {
-      // Mantém dados locais se a API estiver offline
+      setEstablishments([]);
+      setInspections([]);
     } finally {
       setLoading(false);
     }
@@ -172,9 +147,11 @@ export default function InspectionsScreen({ navigation, route }) {
     }, [loadData])
   );
 
-  const unitInspections = inspections.filter(
-    (item) => String(item.establishmentId) === String(selectedUnit?.id)
-  );
+  const unitInspections = selectedUnit?.id
+    ? inspections.filter(
+        (item) => String(item.establishmentId) === String(selectedUnit.id)
+      )
+    : [];
 
   const counts = {
     IN_PROGRESS: unitInspections.filter((i) => i.status === 'IN_PROGRESS').length,
@@ -298,7 +275,9 @@ export default function InspectionsScreen({ navigation, route }) {
           <TouchableOpacity
             style={styles.unitSelector}
             activeOpacity={0.8}
-            onPress={() => setUnitModalVisible(true)}
+            onPress={() => {
+              if (establishments.length > 0) setUnitModalVisible(true);
+            }}
           >
             <View style={styles.unitIconBox}>
               <Ionicons name="storefront-outline" size={20} color="#D4B05E" />
@@ -307,7 +286,7 @@ export default function InspectionsScreen({ navigation, route }) {
             <View style={styles.unitTextCol}>
               <Text style={styles.unitLabel}>ESTABELECIMENTO</Text>
               <Text style={styles.unitName} numberOfLines={1}>
-                {selectedUnit?.name || 'Selecionar unidade'}
+                {selectedUnit?.name || 'Nenhuma unidade vinculada'}
               </Text>
             </View>
 
@@ -408,11 +387,19 @@ export default function InspectionsScreen({ navigation, route }) {
               color="#1E6B5C"
               style={{ marginVertical: 24 }}
             />
+          ) : !selectedUnit?.id ? (
+            <View style={styles.emptyState}>
+              <Ionicons name="storefront-outline" size={32} color="#8FA7AF" />
+              <Text style={styles.emptyText}>
+                Aguardando vínculo de unidade pelo administrador para listar as
+                inspeções.
+              </Text>
+            </View>
           ) : filteredInspections.length === 0 ? (
             <View style={styles.emptyState}>
               <Ionicons name="clipboard-outline" size={32} color="#8FA7AF" />
               <Text style={styles.emptyText}>
-                Nenhuma inspeção encontrada para este filtro.
+                Nenhuma inspeção registrada para esta unidade.
               </Text>
               {activeFilter && (
                 <TouchableOpacity onPress={() => setActiveFilter(null)}>
@@ -536,7 +523,8 @@ export default function InspectionsScreen({ navigation, route }) {
                       {unit.name}
                     </Text>
                     <Text style={styles.modalOptionSub}>
-                      {unit.type} · {unit.city}/{unit.uf}
+                      {unit.type}
+                      {unit.city ? ` · ${unit.city}${unit.uf ? `/${unit.uf}` : ''}` : ''}
                     </Text>
                   </View>
                   {isSelected && (

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   View,
   Text,
@@ -6,46 +6,78 @@ import {
   TouchableOpacity,
   StyleSheet,
   ScrollView,
+  ActivityIndicator,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect } from '@react-navigation/native';
+import api from '../../../services/api';
 import BottomTabBar from '../../../shared/components/BottomTabBar';
 import ScreenHeader from '../../../shared/components/ScreenHeader';
 
-const INITIAL_ESTABLISHMENTS = [
-  {
-    id: '1',
-    name: 'Dev & Code',
-    initials: 'DC',
-    type: 'Restaurante',
-    location: 'Pajuçara, Maceió',
-    conformity: 86,
-  },
-  {
-    id: '2',
-    name: 'Bistrô do Mar',
-    initials: 'BF',
-    type: 'Bistrô',
-    location: 'Farol, Maceió',
-    conformity: 92,
-  },
-  {
-    id: '3',
-    name: 'Café das Palmeiras',
-    initials: 'CP',
-    type: 'Cafeteria',
-    location: 'Jatiúca, Maceió',
-    conformity: 78,
-  },
-];
+function getInitials(name = '') {
+  const parts = String(name).trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'UN';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+}
 
 export default function EstablishmentsScreen({ navigation, route }) {
-  const initialSelectedId = route.params?.currentId || '1';
-
-  const [selectedId, setSelectedId] = useState(initialSelectedId);
+  const [establishments, setEstablishments] = useState([]);
+  const [selectedId, setSelectedId] = useState(
+    route.params?.currentId ? String(route.params.currentId) : null
+  );
   const [searchQuery, setSearchQuery] = useState('');
+  const [loading, setLoading] = useState(false);
 
-  const filteredList = INITIAL_ESTABLISHMENTS.filter((item) => {
+  const loadEstablishments = useCallback(async () => {
+    try {
+      setLoading(true);
+      const { data } = await api.get('/establishments');
+
+      if (Array.isArray(data) && data.length > 0) {
+        const mapped = data.map((u) => {
+          const unitName = u.trade_name || u.name || 'Unidade';
+          const loc = [u.neighborhood, u.city].filter(Boolean).join(', ');
+          return {
+            ...u,
+            id: String(u.id),
+            name: unitName,
+            initials: getInitials(unitName),
+            type: u.segment || u.type || 'Estabelecimento',
+            location: loc || u.uf || 'Localização não informada',
+            conformity:
+              u.conformity !== undefined && u.conformity !== null
+                ? Number(u.conformity)
+                : null,
+          };
+        });
+        setEstablishments(mapped);
+        setSelectedId((prev) => {
+          if (prev && mapped.some((item) => item.id === String(prev))) {
+            return String(prev);
+          }
+          return mapped[0].id;
+        });
+      } else {
+        setEstablishments([]);
+        setSelectedId(null);
+      }
+    } catch {
+      setEstablishments([]);
+      setSelectedId(null);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadEstablishments();
+    }, [loadEstablishments])
+  );
+
+  const filteredList = establishments.filter((item) => {
     const query = searchQuery.trim().toLowerCase();
     if (!query) return true;
     return (
@@ -57,10 +89,12 @@ export default function EstablishmentsScreen({ navigation, route }) {
 
   const currentEstablishment =
     filteredList.find((item) => item.id === selectedId) ||
-    INITIAL_ESTABLISHMENTS[0];
-  const otherEstablishments = filteredList.filter(
-    (item) => item.id !== selectedId
-  );
+    filteredList[0] ||
+    null;
+
+  const otherEstablishments = currentEstablishment
+    ? filteredList.filter((item) => item.id !== currentEstablishment.id)
+    : [];
 
   function handleSelectUnit(unit) {
     setSelectedId(unit.id);
@@ -94,69 +128,102 @@ export default function EstablishmentsScreen({ navigation, route }) {
               value={searchQuery}
               onChangeText={setSearchQuery}
             />
+            {searchQuery.length > 0 && (
+              <TouchableOpacity onPress={() => setSearchQuery('')}>
+                <Ionicons name="close-circle" size={18} color="#8FA7AF" />
+              </TouchableOpacity>
+            )}
           </View>
 
-          {currentEstablishment && (
+          {loading ? (
+            <ActivityIndicator
+              size="small"
+              color="#1E6B5C"
+              style={{ marginVertical: 28 }}
+            />
+          ) : establishments.length === 0 ? (
+            <View style={styles.emptyState}>
+              <Ionicons name="storefront-outline" size={34} color="#8FA7AF" />
+              <Text style={styles.emptyTitle}>Nenhuma unidade vinculada</Text>
+              <Text style={styles.emptyText}>
+                Assim que o administrador cadastrar e vincular um
+                estabelecimento a você, ele aparecerá aqui.
+              </Text>
+            </View>
+          ) : filteredList.length === 0 ? (
+            <View style={styles.emptyState}>
+              <Ionicons name="search-outline" size={32} color="#8FA7AF" />
+              <Text style={styles.emptyText}>
+                Nenhum estabelecimento encontrado para "{searchQuery}".
+              </Text>
+            </View>
+          ) : (
             <>
-              <Text style={styles.sectionLabel}>UNIDADE ATUAL</Text>
-              <TouchableOpacity
-                style={styles.activeUnitCard}
-                activeOpacity={0.85}
-                onPress={() => handleSelectUnit(currentEstablishment)}
-              >
-                <View style={styles.initialsBadgeActive}>
-                  <Text style={styles.initialsTextActive}>
-                    {currentEstablishment.initials}
-                  </Text>
-                </View>
+              {currentEstablishment && (
+                <>
+                  <Text style={styles.sectionLabel}>UNIDADE ATUAL</Text>
+                  <TouchableOpacity
+                    style={styles.activeUnitCard}
+                    activeOpacity={0.85}
+                    onPress={() => handleSelectUnit(currentEstablishment)}
+                  >
+                    <View style={styles.initialsBadgeActive}>
+                      <Text style={styles.initialsTextActive}>
+                        {currentEstablishment.initials}
+                      </Text>
+                    </View>
 
-                <View style={styles.unitInfo}>
-                  <Text style={styles.unitName}>
-                    {currentEstablishment.name}
-                  </Text>
-                  <Text style={styles.unitMeta}>
-                    {currentEstablishment.type} ·{' '}
-                    {currentEstablishment.location}
-                  </Text>
-                </View>
+                    <View style={styles.unitInfo}>
+                      <Text style={styles.unitName}>
+                        {currentEstablishment.name}
+                      </Text>
+                      <Text style={styles.unitMeta}>
+                        {currentEstablishment.type} ·{' '}
+                        {currentEstablishment.location}
+                      </Text>
+                    </View>
 
-                <View style={styles.conformityPill}>
-                  <Text style={styles.conformityPillText}>
-                    {currentEstablishment.conformity}%
-                  </Text>
-                </View>
-              </TouchableOpacity>
-            </>
-          )}
+                    {currentEstablishment.conformity !== null && (
+                      <View style={styles.conformityPill}>
+                        <Text style={styles.conformityPillText}>
+                          {currentEstablishment.conformity}%
+                        </Text>
+                      </View>
+                    )}
+                  </TouchableOpacity>
+                </>
+              )}
 
-          {otherEstablishments.length > 0 && (
-            <>
-              <Text style={styles.sectionLabel}>OUTRAS UNIDADES</Text>
-              {otherEstablishments.map((unit) => (
-                <TouchableOpacity
-                  key={unit.id}
-                  style={styles.unitCard}
-                  activeOpacity={0.8}
-                  onPress={() => handleSelectUnit(unit)}
-                >
-                  <View style={styles.initialsBadge}>
-                    <Text style={styles.initialsText}>{unit.initials}</Text>
-                  </View>
+              {otherEstablishments.length > 0 && (
+                <>
+                  <Text style={styles.sectionLabel}>OUTRAS UNIDADES</Text>
+                  {otherEstablishments.map((unit) => (
+                    <TouchableOpacity
+                      key={unit.id}
+                      style={styles.unitCard}
+                      activeOpacity={0.8}
+                      onPress={() => handleSelectUnit(unit)}
+                    >
+                      <View style={styles.initialsBadge}>
+                        <Text style={styles.initialsText}>{unit.initials}</Text>
+                      </View>
 
-                  <View style={styles.unitInfo}>
-                    <Text style={styles.unitName}>{unit.name}</Text>
-                    <Text style={styles.unitMeta}>
-                      {unit.type} · {unit.location}
-                    </Text>
-                  </View>
+                      <View style={styles.unitInfo}>
+                        <Text style={styles.unitName}>{unit.name}</Text>
+                        <Text style={styles.unitMeta}>
+                          {unit.type} · {unit.location}
+                        </Text>
+                      </View>
 
-                  <Ionicons
-                    name="chevron-forward"
-                    size={20}
-                    color="#7A8A8F"
-                  />
-                </TouchableOpacity>
-              ))}
+                      <Ionicons
+                        name="chevron-forward"
+                        size={20}
+                        color="#7A8A8F"
+                      />
+                    </TouchableOpacity>
+                  ))}
+                </>
+              )}
             </>
           )}
         </View>
@@ -281,5 +348,25 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: 'bold',
     color: '#1E6B5C',
+  },
+  emptyState: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    padding: 28,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#ECECE6',
+    gap: 8,
+  },
+  emptyTitle: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#0B343E',
+  },
+  emptyText: {
+    fontSize: 13,
+    color: '#6C7D82',
+    textAlign: 'center',
+    lineHeight: 19,
   },
 });

@@ -6,6 +6,7 @@ import {
   StyleSheet,
   ScrollView,
   ActivityIndicator,
+  Alert,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
@@ -34,43 +35,35 @@ export default function InspectionPreparationScreen({ navigation, route }) {
       return;
     }
 
+    if (!establishment?.id) {
+      setAvailableTemplates([]);
+      setSelectedTemplateId(null);
+      setTemplate(null);
+      return;
+    }
+
     try {
       setLoadingList(true);
-      let list = [];
+      const { data } = await api.get(
+        `/establishments/${establishment.id}/checklists`
+      );
+      const assigned = Array.isArray(data)
+        ? data.filter(
+            (item) => Number(item.assigned) === 1 || Number(item.enabled) === 1
+          )
+        : [];
 
-      if (establishment?.id) {
-        try {
-          const { data } = await api.get(
-            `/establishments/${establishment.id}/checklists`
-          );
-          const assigned = Array.isArray(data)
-            ? data.filter(
-                (item) =>
-                  Number(item.assigned) === 1 || Number(item.enabled) === 1
-              )
-            : [];
-          list = assigned;
-        } catch {
-          list = [];
-        }
-      }
+      setAvailableTemplates(assigned);
 
-      if (!list.length) {
-        const allActive = await inspectionApiService.getActiveTemplates();
-        list = Array.isArray(allActive) ? allActive : [];
-      }
-
-      setAvailableTemplates(list);
-
-      if (list.length > 0) {
+      if (assigned.length > 0) {
         setSelectedTemplateId((prev) => {
-          if (prev && list.some((t) => String(t.id) === String(prev))) {
+          if (prev && assigned.some((t) => String(t.id) === String(prev))) {
             return prev;
           }
           const preferred =
-            list.find(
+            assigned.find(
               (t) => String(t.id) === String(route?.params?.templateId)
-            ) || list[0];
+            ) || assigned[0];
           return preferred.id;
         });
       } else {
@@ -79,25 +72,28 @@ export default function InspectionPreparationScreen({ navigation, route }) {
       }
     } catch {
       setAvailableTemplates([]);
+      setSelectedTemplateId(null);
       setTemplate(null);
     } finally {
       setLoadingList(false);
     }
   }, [establishment?.id, route?.params?.template, route?.params?.templateId]);
 
-  // Recarrega sempre que entrar na tela para refletir alterações feitas no Painel Admin
   useFocusEffect(
     useCallback(() => {
       loadUnitTemplates();
     }, [loadUnitTemplates])
   );
 
-  // Carrega blocos e perguntas do checklist selecionado
   useEffect(() => {
     let active = true;
 
     async function loadSelectedTemplateFull() {
-      if (!selectedTemplateId) return;
+      if (!selectedTemplateId) {
+        if (active) setTemplate(null);
+        return;
+      }
+
       if (
         route?.params?.template?.sections?.length &&
         String(route.params.template.id) === String(selectedTemplateId)
@@ -133,32 +129,35 @@ export default function InspectionPreparationScreen({ navigation, route }) {
   );
 
   async function handleStartInspection() {
+    if (!establishment?.id) {
+      Alert.alert(
+        'Sem unidade selecionada',
+        'Selecione uma unidade vinculada antes de iniciar a inspeção.'
+      );
+      return;
+    }
+
     if (!template || !sections.length) return;
 
     try {
       setStarting(true);
-      let inspectionId = null;
-
-      if (establishment?.id && template?.id) {
-        const created = await inspectionApiService.startInspection({
-          establishment_id: establishment.id,
-          template_id: template.id,
-          sector: 'Geral',
-        });
-        inspectionId = created?.id || null;
-      }
+      const created = await inspectionApiService.startInspection({
+        establishment_id: establishment.id,
+        template_id: template.id,
+        sector: 'Geral',
+      });
 
       navigation.navigate('InspectionExecution', {
         establishment,
         template,
-        inspectionId,
+        inspectionId: created?.id || null,
       });
-    } catch {
-      navigation.navigate('InspectionExecution', {
-        establishment,
-        template,
-        inspectionId: null,
-      });
+    } catch (error) {
+      const apiMsg =
+        error?.response?.data?.error ||
+        error?.response?.data?.message ||
+        'Não foi possível iniciar a inspeção na VPS. Verifique sua conexão.';
+      Alert.alert('Erro ao iniciar', apiMsg);
     } finally {
       setStarting(false);
     }
@@ -178,7 +177,7 @@ export default function InspectionPreparationScreen({ navigation, route }) {
         <ScreenHeader
           navigation={navigation}
           kicker="NOVA INSPEÇÃO"
-          title={establishment?.name || 'Estabelecimento'}
+          title={establishment?.name || 'Nenhuma unidade selecionada'}
           subtitle="Preparação da visita"
         />
 
@@ -233,7 +232,7 @@ export default function InspectionPreparationScreen({ navigation, route }) {
           <View style={styles.summaryCard}>
             <Text style={styles.summaryKicker}>CHECKLIST DA UNIDADE</Text>
             <Text style={styles.checklistTitle}>
-              {template?.title || 'Nenhum modelo carregado'}
+              {template?.title || 'Nenhum checklist vinculado'}
             </Text>
 
             <View style={styles.summaryDivider} />
@@ -253,10 +252,17 @@ export default function InspectionPreparationScreen({ navigation, route }) {
               color="#1E6B5C"
               style={{ marginVertical: 20 }}
             />
+          ) : !establishment?.id ? (
+            <View style={styles.emptyCard}>
+              <Text style={styles.emptyText}>
+                Selecione uma unidade vinculada pelo administrador para carregar
+                os checklists.
+              </Text>
+            </View>
           ) : sections.length === 0 ? (
             <View style={styles.emptyCard}>
               <Text style={styles.emptyText}>
-                Nenhum modelo de checklist ativo disponível para esta unidade.
+                Nenhum checklist foi vinculado a esta unidade no Painel Admin.
               </Text>
             </View>
           ) : (
@@ -298,11 +304,14 @@ export default function InspectionPreparationScreen({ navigation, route }) {
           <TouchableOpacity
             style={[
               styles.startButton,
-              (!template || sections.length === 0) && styles.startButtonDisabled,
+              (!establishment?.id || !template || sections.length === 0) &&
+                styles.startButtonDisabled,
             ]}
             activeOpacity={0.85}
             onPress={handleStartInspection}
-            disabled={starting || !template || sections.length === 0}
+            disabled={
+              starting || !establishment?.id || !template || sections.length === 0
+            }
           >
             <Text style={styles.startButtonText}>
               {starting ? 'Iniciando...' : 'Iniciar inspeção'}

@@ -5,9 +5,9 @@ import {
   Image,
   TouchableOpacity,
   StyleSheet,
-  Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { profileService } from '../../modules/profile/services/profileService';
 
 const TABS = [
@@ -52,6 +52,7 @@ export default function BottomTabBar({
   establishment,
   userAvatarUri,
 }) {
+  const insets = useSafeAreaInsets();
   const [avatarUri, setAvatarUri] = useState(userAvatarUri || null);
 
   useEffect(() => {
@@ -79,7 +80,12 @@ export default function BottomTabBar({
   }, [activeRoute, userAvatarUri]);
 
   return (
-    <View style={styles.wrapper}>
+    <View
+      style={[
+        styles.wrapper,
+        { paddingBottom: Math.max(insets.bottom, 12) + 6 },
+      ]}
+    >
       <View style={styles.pillContainer}>
         {TABS.map((tab) => {
           const isActive =
@@ -122,7 +128,12 @@ export default function BottomTabBar({
                   />
                 )}
               </View>
-              <Text style={[styles.label, isActive && styles.labelActive]}>
+              <Text
+                style={[styles.label, isActive && styles.labelActive]}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.8}
+              >
                 {tab.label}
               </Text>
             </TouchableOpacity>
@@ -138,14 +149,13 @@ const styles = StyleSheet.create({
     backgroundColor: '#FAF8F3',
     paddingHorizontal: 14,
     paddingTop: 6,
-    paddingBottom: Platform.OS === 'ios' ? 22 : 12,
   },
   pillContainer: {
     flexDirection: 'row',
     backgroundColor: '#FFFFFF',
     borderRadius: 24,
     paddingVertical: 8,
-    paddingHorizontal: 6,
+    paddingHorizontal: 4,
     borderWidth: 1,
     borderColor: '#ECECE6',
     shadowColor: '#0B343E',
@@ -158,6 +168,7 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
+    paddingHorizontal: 2,
   },
   iconPill: {
     width: 42,
@@ -182,9 +193,10 @@ const styles = StyleSheet.create({
     borderWidth: 2,
   },
   label: {
-    fontSize: 11,
+    fontSize: 10.5,
     color: '#5E6E73',
     fontWeight: '500',
+    textAlign: 'center',
   },
   labelActive: {
     color: '#1E6B5C',

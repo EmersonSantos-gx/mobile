@@ -11,11 +11,15 @@ import {
   Platform,
   Modal,
   FlatList,
+  ActivityIndicator,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
-import { getDocumentsList } from '../services/documentService';
+import {
+  fetchDocumentsList,
+  getDocumentsList,
+} from '../services/documentService';
 import api from '../../../services/api';
 import BottomTabBar from '../../../shared/components/BottomTabBar';
 
@@ -32,6 +36,7 @@ export default function DocumentsScreen({ navigation, route }) {
   const [search, setSearch] = useState('');
   const [selectedFilter, setSelectedFilter] = useState('Todos');
   const [documents, setDocuments] = useState(() => getDocumentsList());
+  const [loadingDocs, setLoadingDocs] = useState(false);
 
   const loadEstablishments = useCallback(async () => {
     try {
@@ -45,25 +50,61 @@ export default function DocumentsScreen({ navigation, route }) {
         : [];
       setEstablishments(list);
 
+      let activeEst = null;
       setSelectedEstablishment((prev) => {
-        if (route?.params?.establishment) return route.params.establishment;
-        if (prev && list.some((e) => String(e.id) === String(prev.id))) {
+        if (route?.params?.establishment?.id) {
+          activeEst = route.params.establishment;
+          return activeEst;
+        }
+        if (prev?.id && list.some((e) => String(e.id) === String(prev.id))) {
+          activeEst = prev;
           return prev;
         }
-        return list[0] || null;
+        activeEst = list[0] || null;
+        return activeEst;
       });
+      return activeEst;
     } catch {
       if (route?.params?.establishment) {
         setSelectedEstablishment(route.params.establishment);
+        return route.params.establishment;
       }
+      setEstablishments([]);
+      setSelectedEstablishment(null);
+      return null;
     }
   }, [route?.params?.establishment]);
 
+  const loadDocuments = useCallback(async (est) => {
+    if (!est?.id) {
+      setDocuments([]);
+      return;
+    }
+    try {
+      setLoadingDocs(true);
+      const list = await fetchDocumentsList({ establishmentId: est.id });
+      setDocuments(Array.isArray(list) ? list : []);
+    } catch {
+      setDocuments(getDocumentsList());
+    } finally {
+      setLoadingDocs(false);
+    }
+  }, []);
+
   useFocusEffect(
     useCallback(() => {
-      setDocuments(getDocumentsList());
-      loadEstablishments();
-    }, [loadEstablishments])
+      let active = true;
+      async function sync() {
+        const est = await loadEstablishments();
+        if (active) {
+          await loadDocuments(est);
+        }
+      }
+      sync();
+      return () => {
+        active = false;
+      };
+    }, [loadEstablishments, loadDocuments])
   );
 
   const filteredDocuments = useMemo(() => {
@@ -77,8 +118,8 @@ export default function DocumentsScreen({ navigation, route }) {
       const q = search.trim().toLowerCase();
       const matchesSearch =
         !q ||
-        doc.title.toLowerCase().includes(q) ||
-        doc.categoryLabel.toLowerCase().includes(q);
+        doc.title?.toLowerCase().includes(q) ||
+        doc.categoryLabel?.toLowerCase().includes(q);
       return matchesEstablishment && matchesCategory && matchesSearch;
     });
   }, [documents, selectedEstablishment, selectedFilter, search]);
@@ -112,16 +153,17 @@ export default function DocumentsScreen({ navigation, route }) {
           <TouchableOpacity
             style={styles.establishmentBox}
             activeOpacity={0.8}
-            onPress={() => setEstModalVisible(true)}
+            onPress={() => {
+              if (establishments.length > 0) setEstModalVisible(true);
+            }}
           >
             <View style={styles.estIconBox}>
               <Ionicons name="storefront-outline" size={20} color="#D4B05E" />
             </View>
             <View style={styles.estTextCol}>
               <Text style={styles.estCaption}>ESTABELECIMENTO</Text>
-              <Text style={styles.estName}>
-                {selectedEstablishment?.name ||
-                  'Nenhum estabelecimento selecionado'}
+              <Text style={styles.estName} numberOfLines={1}>
+                {selectedEstablishment?.name || 'Nenhuma unidade vinculada'}
               </Text>
             </View>
             <Ionicons name="chevron-down" size={20} color="#FAF8F3" />
@@ -179,10 +221,18 @@ export default function DocumentsScreen({ navigation, route }) {
           </View>
 
           {/* Lista de documentos */}
-          {filteredDocuments.length === 0 ? (
+          {loadingDocs ? (
+            <ActivityIndicator
+              size="small"
+              color="#1E6B5C"
+              style={{ marginVertical: 20 }}
+            />
+          ) : filteredDocuments.length === 0 ? (
             <View style={styles.emptyCard}>
               <Text style={styles.emptyText}>
-                Nenhum documento encontrado para o filtro selecionado.
+                {selectedEstablishment?.id
+                  ? 'Nenhum documento encontrado para o filtro selecionado.'
+                  : 'Aguardando vínculo de unidade pelo administrador.'}
               </Text>
             </View>
           ) : (
@@ -219,8 +269,12 @@ export default function DocumentsScreen({ navigation, route }) {
 
           {/* Botão + Adicionar documento */}
           <TouchableOpacity
-            style={styles.addButton}
+            style={[
+              styles.addButton,
+              !selectedEstablishment?.id && { opacity: 0.6 },
+            ]}
             activeOpacity={0.85}
+            disabled={!selectedEstablishment?.id}
             onPress={() =>
               navigation.navigate('AddDocument', {
                 establishment: selectedEstablishment,
@@ -267,6 +321,7 @@ export default function DocumentsScreen({ navigation, route }) {
                       onPress={() => {
                         setSelectedEstablishment(item);
                         setEstModalVisible(false);
+                        loadDocuments(item);
                       }}
                     >
                       <Text
@@ -289,7 +344,6 @@ export default function DocumentsScreen({ navigation, route }) {
         </TouchableOpacity>
       </Modal>
 
-      {/* Barra de navegação inferior padronizada */}
       <BottomTabBar
         navigation={navigation}
         activeRoute="Documents"

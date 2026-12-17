@@ -26,14 +26,18 @@
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
         "android.permission.READ_MEDIA_IMAGES",
-        "android.permission.READ_MEDIA_VIDEO"
+        "android.permission.READ_MEDIA_VIDEO",
+        "android.permission.POST_NOTIFICATIONS"
       ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
     },
     "extra": {
-      "apiDomain": "https://nutrysanconsultoria.space/api"
+      "apiDomain": "https://nutrysanconsultoria.space/api",
+      "eas": {
+        "projectId": "e27d0719-11cd-42e1-ab28-12d6312edf36"
+      }
     },
     "plugins": [
       "expo-font",
@@ -43,6 +47,15 @@
           "image": "./assets/icon.png",
           "resizeMode": "contain",
           "backgroundColor": "#0B343E"
+        }
+      ],
+      "expo-secure-store",
+      "expo-asset",
+      [
+        "expo-notifications",
+        {
+          "color": "#0B343E",
+          "defaultChannel": "nutrysan-alerts"
         }
       ]
     ]

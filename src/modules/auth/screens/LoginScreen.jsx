@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -16,6 +16,7 @@ import { StatusBar } from 'expo-status-bar';
 import { Ionicons, FontAwesome } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { authService } from '../services/authService';
+import { biometricService } from '../services/biometricService';
 import api from '../../../services/api';
 
 const { width, height } = Dimensions.get('window');
@@ -25,6 +26,54 @@ export default function LoginScreen({ navigation }) {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [biometricReady, setBiometricReady] = useState(false);
+
+  useEffect(() => {
+    async function checkBiometric() {
+      const available = await biometricService.isAvailable();
+      const enabled = await biometricService.isEnabled();
+      setBiometricReady(available && enabled);
+    }
+    checkBiometric();
+  }, []);
+
+  async function persistAndNavigate(token, user) {
+    if (token) {
+      await AsyncStorage.setItem('@nutrysan:token', token);
+      api.defaults.headers.common.Authorization = `Bearer ${token}`;
+    }
+
+    if (user) {
+      await AsyncStorage.setItem('@nutrysan:user', JSON.stringify(user));
+      await AsyncStorage.setItem(
+        '@nutrysan:user_profile',
+        JSON.stringify({
+          id: user.id || null,
+          fullName: user.name || '',
+          email: user.email || '',
+          phone: user.phone || '',
+          roleTitle: user.role_title || 'Consultor(a) sanitário(a)',
+          expertiseArea: user.expertise_area || '',
+          avatarUri: user.avatar_url || null,
+          role: user.role || null,
+          status: user.status || null,
+          pendingFields: 0,
+        })
+      );
+    }
+
+    if (user?.role === 'ADMIN') {
+      navigation.reset({
+        index: 0,
+        routes: [{ name: 'AdminOverview', params: { user } }],
+      });
+    } else {
+      navigation.reset({
+        index: 0,
+        routes: [{ name: 'Home', params: { user } }],
+      });
+    }
+  }
 
   async function handleLogin() {
     const cleanEmail = email.trim().toLowerCase();
@@ -38,26 +87,14 @@ export default function LoginScreen({ navigation }) {
       setLoading(true);
       const data = await authService.login(cleanEmail, password);
 
-      if (data?.token) {
-        await AsyncStorage.setItem('@nutrysan:token', data.token);
-        api.defaults.headers.common.Authorization = `Bearer ${data.token}`;
+      if (data?.token && data?.user) {
+        const available = await biometricService.isAvailable();
+        if (available) {
+          await biometricService.saveSession(data.token, data.user);
+        }
       }
 
-      if (data?.user) {
-        await AsyncStorage.setItem('@nutrysan:user', JSON.stringify(data.user));
-      }
-
-      if (data?.user?.role === 'ADMIN') {
-        navigation.reset({
-          index: 0,
-          routes: [{ name: 'AdminOverview', params: { user: data.user } }],
-        });
-      } else {
-        navigation.reset({
-          index: 0,
-          routes: [{ name: 'Home', params: { user: data.user } }],
-        });
-      }
+      await persistAndNavigate(data?.token, data?.user);
     } catch (error) {
       const apiMessage =
         error?.response?.data?.error ||
@@ -66,6 +103,27 @@ export default function LoginScreen({ navigation }) {
       Alert.alert('Erro no acesso', apiMessage);
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function handleBiometricLogin() {
+    try {
+      const ok = await biometricService.authenticate();
+      if (!ok) return;
+
+      const saved = await biometricService.getSavedSession();
+      if (!saved?.token || !saved?.user) {
+        Alert.alert(
+          'Acesso por digital',
+          'Entre com seu e-mail e senha uma vez para ativar a digital.'
+        );
+        setBiometricReady(false);
+        return;
+      }
+
+      await persistAndNavigate(saved.token, saved.user);
+    } catch (error) {
+      Alert.alert('Erro', 'Não foi possível validar sua digital.');
     }
   }
 
@@ -185,6 +243,18 @@ export default function LoginScreen({ navigation }) {
             style={styles.loginButtonArrow}
           />
         </TouchableOpacity>
+
+        {/* Botão Entrar com digital (aparece após o primeiro login) */}
+        {biometricReady && (
+          <TouchableOpacity
+            style={styles.biometricButton}
+            onPress={handleBiometricLogin}
+            activeOpacity={0.8}
+          >
+            <Ionicons name="finger-print-outline" size={22} color="#D4B05E" />
+            <Text style={styles.biometricButtonText}>Entrar com digital</Text>
+          </TouchableOpacity>
+        )}
 
         {/* Divisor "ou" */}
         <View style={styles.orContainer}>
@@ -325,7 +395,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 20,
-    marginBottom: 24,
+    marginBottom: 14,
   },
   buttonSpacer: {
     width: 22,
@@ -337,6 +407,23 @@ const styles = StyleSheet.create({
   },
   loginButtonArrow: {
     width: 22,
+  },
+  biometricButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    height: 52,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(212, 176, 94, 0.55)',
+    backgroundColor: 'rgba(212, 176, 94, 0.1)',
+    marginBottom: 20,
+  },
+  biometricButtonText: {
+    color: '#D4B05E',
+    fontSize: 15,
+    fontWeight: 'bold',
   },
   orContainer: {
     flexDirection: 'row',

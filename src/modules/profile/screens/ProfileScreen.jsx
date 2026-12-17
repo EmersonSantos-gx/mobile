@@ -22,16 +22,16 @@ export default function ProfileScreen({ navigation, route }) {
   const { showAlert } = useAppAlert();
 
   const currentEstablishment = route?.params?.establishment || {
-    id: '1',
-    name: 'Dev & Code',
-    conformity: 86,
+    id: null,
+    name: 'Nenhuma unidade selecionada',
+    conformity: 0,
   };
 
   const [user, setUser] = useState({
-    name: 'Rafael Duarte',
-    initials: 'RD',
+    name: 'Consultor(a)',
+    initials: 'NU',
     roleLabel: 'Consultor sanitário',
-    pendingFields: 3,
+    pendingFields: 0,
     avatarUri: null,
   });
 
@@ -39,20 +39,25 @@ export default function ProfileScreen({ navigation, route }) {
     useCallback(() => {
       async function loadProfile() {
         const data = await profileService.getProfile();
-        const initials = data.fullName
-          .split(' ')
-          .filter(Boolean)
-          .slice(0, 2)
-          .map((part) => part[0].toUpperCase())
-          .join('');
+        const fullName = (data?.fullName || '').trim();
+        const initials = fullName
+          ? fullName
+              .split(' ')
+              .filter(Boolean)
+              .slice(0, 2)
+              .map((part) => part[0].toUpperCase())
+              .join('')
+          : 'NU';
 
-        setUser((prev) => ({
-          ...prev,
-          name: data.fullName,
-          initials: initials || 'RD',
-          roleLabel: data.roleTitle,
-          avatarUri: data.avatarUri,
-        }));
+        const pendingCount = Number(data?.pendingFields) || 0;
+
+        setUser({
+          name: fullName || 'Consultor(a)',
+          initials,
+          roleLabel: data?.roleTitle || 'Consultor sanitário',
+          pendingFields: pendingCount,
+          avatarUri: data?.avatarUri || null,
+        });
       }
       loadProfile();
     }, [])
@@ -124,7 +129,8 @@ export default function ProfileScreen({ navigation, route }) {
       title: 'Sair da conta',
       message: 'Deseja realmente encerrar sua sessão no **Nutrysan**?',
       primaryText: 'Sair da conta',
-      onPrimary: () => {
+      onPrimary: async () => {
+        await profileService.clearProfile();
         navigation.reset({
           index: 0,
           routes: [{ name: 'Login' }],
@@ -133,6 +139,8 @@ export default function ProfileScreen({ navigation, route }) {
       secondaryText: 'Cancelar',
     });
   }
+
+  const hasUnit = Boolean(currentEstablishment?.id);
 
   return (
     <View style={styles.root}>
@@ -208,7 +216,7 @@ export default function ProfileScreen({ navigation, route }) {
           {/* Cartão do Estabelecimento atual (sobreposto ao cabeçalho) */}
           <View style={styles.establishmentCard}>
             <View style={styles.establishmentTop}>
-              <View>
+              <View style={styles.establishmentTextWrap}>
                 <Text style={styles.establishmentLabel}>
                   ESTABELECIMENTO ATUAL
                 </Text>
@@ -225,7 +233,9 @@ export default function ProfileScreen({ navigation, route }) {
                 }
                 activeOpacity={0.7}
               >
-                <Text style={styles.changeLink}>Trocar</Text>
+                <Text style={styles.changeLink}>
+                  {hasUnit ? 'Trocar' : 'Selecionar'}
+                </Text>
               </TouchableOpacity>
             </View>
 
@@ -233,22 +243,37 @@ export default function ProfileScreen({ navigation, route }) {
 
             <View style={styles.pendingRow}>
               <View style={styles.pendingLeft}>
-                <View style={styles.pendingDot} />
+                <View
+                  style={[
+                    styles.pendingDot,
+                    user.pendingFields === 0 && styles.pendingDotOk,
+                  ]}
+                />
                 <Text style={styles.pendingText}>
-                  {user.pendingFields} dados pendentes
+                  {user.pendingFields > 0
+                    ? `${user.pendingFields} ${
+                        user.pendingFields === 1
+                          ? 'dado pendente'
+                          : 'dados pendentes'
+                      }`
+                    : hasUnit
+                    ? 'Cadastro em dia'
+                    : 'Aguardando vínculo de unidade'}
                 </Text>
               </View>
 
-              <TouchableOpacity
-                onPress={() =>
-                  navigation.navigate('EditUnit', {
-                    establishment: currentEstablishment,
-                  })
-                }
-                activeOpacity={0.7}
-              >
-                <Text style={styles.completeLink}>Completar cadastro</Text>
-              </TouchableOpacity>
+              {hasUnit && (
+                <TouchableOpacity
+                  onPress={() =>
+                    navigation.navigate('EditUnit', {
+                      establishment: currentEstablishment,
+                    })
+                  }
+                  activeOpacity={0.7}
+                >
+                  <Text style={styles.completeLink}>Completar cadastro</Text>
+                </TouchableOpacity>
+              )}
             </View>
           </View>
 
@@ -458,6 +483,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
+  establishmentTextWrap: {
+    flex: 1,
+    paddingRight: 12,
+  },
   establishmentLabel: {
     fontSize: 11,
     fontWeight: '700',
@@ -495,6 +524,9 @@ const styles = StyleSheet.create({
     height: 7,
     borderRadius: 3.5,
     backgroundColor: '#C59A3D',
+  },
+  pendingDotOk: {
+    backgroundColor: '#1E6B5C',
   },
   pendingText: {
     fontSize: 14,

@@ -9,11 +9,14 @@ import {
   Dimensions,
   Platform,
   ActivityIndicator,
+  Alert,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
-import api from '../../../services/api';
+import { fetchWithCache } from '../../../services/offlineSyncService';
+import { inspectionApiService } from '../services/inspectionApiService';
+import { shareInspectionPdf } from '../services/inspectionPdfService';
 
 const { width } = Dimensions.get('window');
 
@@ -28,46 +31,73 @@ const TABS = [
 export default function InspectionReportScreen({ navigation, route }) {
   const [activeTab, setActiveTab] = useState('inspections');
   const [loading, setLoading] = useState(false);
+  const [generatingPdf, setGeneratingPdf] = useState(false);
   const [report, setReport] = useState(route?.params?.report || null);
 
   const establishment = route?.params?.establishment || null;
+  const routeInspectionId = route?.params?.inspectionId || null;
+  const signature = route?.params?.signature || null;
 
   const loadLatestReport = useCallback(async () => {
-    if (!establishment?.id) {
+    if (!establishment?.id && !routeInspectionId) {
       setReport(null);
       return;
     }
 
     try {
       setLoading(true);
-      const { data } = await api.get('/inspections', {
-        params: { establishment_id: establishment.id },
-      });
-      const list = Array.isArray(data) ? data : [];
-      if (!list.length) {
+      let details = null;
+
+      if (routeInspectionId) {
+        details = await inspectionApiService.getInspectionDetails(
+          routeInspectionId
+        );
+      } else {
+        const { data } = await fetchWithCache(
+          '/inspections',
+          { params: { establishment_id: establishment.id } },
+          `inspections:list:${establishment.id}`
+        );
+        const list = Array.isArray(data) ? data : [];
+        if (!list.length) {
+          setReport(null);
+          return;
+        }
+
+        const latest = list[0];
+        details = latest;
+        try {
+          const detailRes = await inspectionApiService.getInspectionDetails(
+            latest.id
+          );
+          if (detailRes) {
+            details = detailRes;
+          }
+        } catch {
+          // Mantém resumo da listagem caso o detalhe não seja retornado
+        }
+      }
+
+      if (!details) {
         setReport(null);
         return;
       }
 
-      const latest = list[0];
-      let details = latest;
-      try {
-        const detailRes = await api.get(`/inspections/${latest.id}`);
-        if (detailRes?.data) {
-          details = detailRes.data;
-        }
-      } catch {
-        // Mantém resumo da listagem caso o detalhe não seja retornado
-      }
-
       const answers = Array.isArray(details.answers) ? details.answers : [];
-      const attentionPoints = answers
-        .filter((a) => a.status === 'NON_CONFORMING')
-        .map((a, idx) => ({
-          id: String(a.id || idx),
-          title: a.question_snapshot || 'Não conformidade',
-          description: a.observation || 'Item marcado como não conforme na vistoria.',
-        }));
+      const nonConformingAnswers = answers.filter(
+        (a) =>
+          String(a.status || '').toUpperCase() === 'NON_CONFORMING' ||
+          String(a.status || '').toLowerCase() === 'non_compliant'
+      );
+
+      const attentionPoints = nonConformingAnswers.map((a, idx) => ({
+        id: String(a.id || idx),
+        title: a.question_snapshot || a.question_text || 'Não conformidade',
+        description:
+          a.observation || 'Item marcado como não conforme na vistoria.',
+        category: a.block_title || a.category || '',
+        media: a.media || a.photos || a.evidences || [],
+      }));
 
       setReport({
         id: details.id,
@@ -76,7 +106,8 @@ export default function InspectionReportScreen({ navigation, route }) {
         conformity:
           details.conformity_score ?? establishment?.conformity ?? 0,
         conformingCount: details.conforming_count ?? 0,
-        nonConformingCount: details.non_conforming_count ?? 0,
+        nonConformingCount:
+          details.non_conforming_count ?? attentionPoints.length,
         notApplicableCount: details.not_applicable_count ?? 0,
         title: details.template_title || 'Inspeção sanitária',
         summary:
@@ -91,13 +122,57 @@ export default function InspectionReportScreen({ navigation, route }) {
     } finally {
       setLoading(false);
     }
-  }, [establishment?.id, establishment?.conformity]);
+  }, [establishment?.id, establishment?.conformity, routeInspectionId]);
 
   useFocusEffect(
     useCallback(() => {
       loadLatestReport();
     }, [loadLatestReport])
   );
+
+  async function handleSharePdf() {
+    if (!report || generatingPdf) return;
+
+    try {
+      setGeneratingPdf(true);
+
+      const pdfInspectionPayload = {
+        id: report.id,
+        dateLabel: report.dateLabel,
+        sector: report.sector || report.title,
+        conformity_score: report.conformity,
+        compliantCount: report.conformingCount,
+        nonCompliantCount: report.nonConformingCount,
+        summary_notes: report.summary,
+        nonConformities: (report.attentionPoints || []).map((pt) => ({
+          question_text: pt.title,
+          category: pt.category,
+          observation: pt.description,
+          media: pt.media || [],
+        })),
+      };
+
+      const result = await shareInspectionPdf({
+        inspection: pdfInspectionPayload,
+        establishment: establishment || {},
+        signature,
+      });
+
+      if (!result?.shared) {
+        Alert.alert(
+          'PDF gerado',
+          'O relatório foi gerado, mas o compartilhamento nativo não está disponível neste dispositivo.'
+        );
+      }
+    } catch {
+      Alert.alert(
+        'Erro ao gerar PDF',
+        'Não foi possível gerar o relatório em PDF agora. Tente novamente.'
+      );
+    } finally {
+      setGeneratingPdf(false);
+    }
+  }
 
   function handleTabPress(tabId) {
     setActiveTab(tabId);
@@ -121,9 +196,9 @@ export default function InspectionReportScreen({ navigation, route }) {
   const notApplicableCount = report?.notApplicableCount ?? 0;
   const attentionPoints = report?.attentionPoints || [];
 
-  const headerSubtitle = [report?.dateLabel, report?.sector]
-    .filter(Boolean)
-    .join(' · ') || 'Histórico da unidade';
+  const headerSubtitle =
+    [report?.dateLabel, report?.sector].filter(Boolean).join(' · ') ||
+    'Histórico da unidade';
 
   return (
     <View style={styles.root}>
@@ -246,6 +321,29 @@ export default function InspectionReportScreen({ navigation, route }) {
                   </View>
                 ))
               )}
+
+              {/* Botão: Compartilhar PDF */}
+              <TouchableOpacity
+                style={[styles.pdfButton, generatingPdf && { opacity: 0.7 }]}
+                activeOpacity={0.85}
+                onPress={handleSharePdf}
+                disabled={generatingPdf}
+              >
+                {generatingPdf ? (
+                  <ActivityIndicator size="small" color="#FAF8F3" />
+                ) : (
+                  <Ionicons
+                    name="share-social-outline"
+                    size={20}
+                    color="#FAF8F3"
+                  />
+                )}
+                <Text style={styles.pdfButtonText}>
+                  {generatingPdf
+                    ? 'Gerando relatório em PDF...'
+                    : 'Compartilhar PDF (WhatsApp / E-mail)'}
+                </Text>
+              </TouchableOpacity>
             </>
           )}
 
@@ -457,6 +555,22 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#5E6E73',
     lineHeight: 20,
+  },
+  pdfButton: {
+    backgroundColor: '#1E6B5C',
+    borderRadius: 14,
+    height: 54,
+    paddingHorizontal: 18,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    marginTop: 12,
+  },
+  pdfButtonText: {
+    fontSize: 15,
+    fontWeight: 'bold',
+    color: '#FAF8F3',
   },
   actionButton: {
     backgroundColor: '#0B343E',

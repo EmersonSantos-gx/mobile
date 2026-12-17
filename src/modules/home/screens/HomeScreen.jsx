@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -11,16 +11,145 @@ import {
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons, Feather } from '@expo/vector-icons';
+import { useFocusEffect } from '@react-navigation/native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import api from '../../../services/api';
+import { profileService } from '../../profile/services/profileService';
 import BottomTabBar from '../../../shared/components/BottomTabBar';
 
 const { width } = Dimensions.get('window');
 
+function formatTodayHeader() {
+  const now = new Date();
+  const weekday = now
+    .toLocaleDateString('pt-BR', { weekday: 'long' })
+    .replace('-feira', '')
+    .toUpperCase();
+  const day = now.getDate();
+  const month = now.toLocaleDateString('pt-BR', { month: 'long' }).toUpperCase();
+  return `${weekday}, ${day} DE ${month}`;
+}
+
 export default function HomeScreen({ navigation, route }) {
-  const currentEstablishment = route?.params?.selectedEstablishment || {
-    id: '1',
-    name: 'Dev & Code',
-    conformity: 86,
-  };
+  const [userName, setUserName] = useState('');
+  const [userAvatarUri, setUserAvatarUri] = useState(null);
+  const [establishments, setEstablishments] = useState([]);
+  const [selectedEst, setSelectedEst] = useState(
+    route?.params?.selectedEstablishment || null
+  );
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
+
+  const todayLabel = useMemo(() => formatTodayHeader(), []);
+
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+
+      async function loadHomeData() {
+        try {
+          const profile = await profileService.getProfile();
+          if (active && profile) {
+            const firstName = (profile.fullName || '').trim().split(' ')[0];
+            setUserName(firstName || '');
+            setUserAvatarUri(profile.avatarUri || null);
+          }
+        } catch {
+          // segue sem bloquear a tela
+        }
+
+        try {
+          const { data } = await api.get('/establishments');
+          const list = Array.isArray(data) ? data : [];
+          if (!active) return;
+
+          setEstablishments(list);
+
+          if (route?.params?.selectedEstablishment?.id) {
+            const match = list.find(
+              (item) =>
+                String(item.id) ===
+                String(route.params.selectedEstablishment.id)
+            );
+            setSelectedEst(match || route.params.selectedEstablishment);
+          } else if (list.length > 0) {
+            setSelectedEst((prev) => {
+              if (prev?.id && list.some((e) => String(e.id) === String(prev.id))) {
+                return list.find((e) => String(e.id) === String(prev.id));
+              }
+              return list[0];
+            });
+          } else {
+            setSelectedEst(null);
+          }
+        } catch {
+          if (active) {
+            setEstablishments([]);
+          }
+        }
+
+        try {
+          const { data: notifData } = await api.get('/notifications');
+          const list = Array.isArray(notifData) ? notifData : [];
+          if (active) {
+            setUnreadNotifications(
+              list.filter((n) => Number(n.is_read) === 0).length
+            );
+          }
+        } catch {
+          if (active) setUnreadNotifications(0);
+        }
+      }
+
+      loadHomeData();
+
+      return () => {
+        active = false;
+      };
+    }, [route?.params?.selectedEstablishment])
+  );
+
+  const currentEstablishment = selectedEst
+    ? {
+        id: selectedEst.id,
+        name: selectedEst.name || selectedEst.trade_name || 'Unidade',
+        type: selectedEst.type || selectedEst.segment || '',
+        location:
+          selectedEst.location ||
+          [selectedEst.neighborhood, selectedEst.city]
+            .filter(Boolean)
+            .join(', '),
+        conformity:
+          Number(selectedEst.conformity ?? selectedEst.conformity_score) || 0,
+        lastInspectionDate: selectedEst.lastInspectionDate || null,
+        monthlyTrend: selectedEst.monthlyTrend || null,
+        activeInspection: selectedEst.activeInspection || null,
+        inspectionsMonthCount: Number(selectedEst.inspectionsMonthCount) || 0,
+        pendingActionsCount: Number(selectedEst.pendingActionsCount) || 0,
+        dueTodayCount: Number(selectedEst.dueTodayCount) || 0,
+      }
+    : {
+        id: null,
+        name: 'Nenhuma unidade vinculada',
+        type: '',
+        location: '',
+        conformity: 0,
+        lastInspectionDate: null,
+        monthlyTrend: null,
+        activeInspection: null,
+        inspectionsMonthCount: 0,
+        pendingActionsCount: 0,
+        dueTodayCount: 0,
+      };
+
+  const hasUnit = Boolean(currentEstablishment.id);
+  const conformityValue = currentEstablishment.conformity;
+  const inspectionsMonth = String(
+    currentEstablishment.inspectionsMonthCount
+  ).padStart(2, '0');
+  const pendingActions = String(
+    currentEstablishment.pendingActionsCount
+  ).padStart(2, '0');
+  const activeInspection = currentEstablishment.activeInspection;
 
   return (
     <View style={styles.root}>
@@ -49,17 +178,25 @@ export default function HomeScreen({ navigation, route }) {
 
             <TouchableOpacity
               style={styles.notificationButton}
-              onPress={() => navigation.navigate('Notifications')}
+              onPress={() =>
+                navigation.navigate('Notifications', {
+                  establishment: currentEstablishment,
+                })
+              }
               activeOpacity={0.7}
             >
               <Ionicons name="notifications-outline" size={22} color="#FAF8F3" />
-              <View style={styles.notificationDot} />
+              {unreadNotifications > 0 && (
+                <View style={styles.notificationDot} />
+              )}
             </TouchableOpacity>
           </View>
 
-          {/* Data e Saudação */}
-          <Text style={styles.dateText}>SÁBADO, 5 DE DEZEMBRO</Text>
-          <Text style={styles.greetingText}>Olá, Nutrysan.</Text>
+          {/* Data dinâmica e Saudação */}
+          <Text style={styles.dateText}>{todayLabel}</Text>
+          <Text style={styles.greetingText}>
+            {userName ? `Olá, ${userName}.` : 'Olá.'}
+          </Text>
 
           {/* Seletor de Estabelecimento */}
           <TouchableOpacity
@@ -95,13 +232,23 @@ export default function HomeScreen({ navigation, route }) {
           <View style={styles.conformityCard}>
             <View style={styles.conformityLeft}>
               <Text style={styles.conformitySubtitle}>
-                ÚLTIMA INSPEÇÃO · 04 DEZ
+                {currentEstablishment.lastInspectionDate
+                  ? `ÚLTIMA INSPEÇÃO · ${currentEstablishment.lastInspectionDate.toUpperCase()}`
+                  : 'NENHUMA INSPEÇÃO REALIZADA'}
               </Text>
               <Text style={styles.conformityTitle}>Conformidade</Text>
 
-              <View style={styles.trendBadge}>
-                <Text style={styles.trendText}>↑ 8 pontos no mês</Text>
-              </View>
+              {currentEstablishment.monthlyTrend ? (
+                <View style={styles.trendBadge}>
+                  <Text style={styles.trendText}>
+                    {currentEstablishment.monthlyTrend}
+                  </Text>
+                </View>
+              ) : (
+                <View style={styles.neutralBadge}>
+                  <Text style={styles.neutralBadgeText}>Aguardando dados</Text>
+                </View>
+              )}
 
               <View style={styles.cardDivider} />
 
@@ -122,13 +269,10 @@ export default function HomeScreen({ navigation, route }) {
             {/* Indicador circular de conformidade */}
             <View style={styles.gaugeWrapper}>
               <View style={styles.gaugeOuterRing}>
-                <View style={styles.gaugeArcTop} />
-                <View style={styles.gaugeArcRight} />
-                <View style={styles.gaugeArcBottom} />
+                {conformityValue > 0 && <View style={styles.gaugeArcTop} />}
+                {conformityValue >= 75 && <View style={styles.gaugeArcRight} />}
                 <View style={styles.gaugeInnerCircle}>
-                  <Text style={styles.gaugePercent}>
-                    {currentEstablishment.conformity}%
-                  </Text>
+                  <Text style={styles.gaugePercent}>{conformityValue}%</Text>
                   <Text style={styles.gaugeLabel}>conforme</Text>
                 </View>
               </View>
@@ -146,7 +290,7 @@ export default function HomeScreen({ navigation, route }) {
                 })
               }
             >
-              <Text style={styles.metricNumber}>03</Text>
+              <Text style={styles.metricNumber}>{inspectionsMonth}</Text>
               <Text style={styles.metricLabel}>Inspeções{'\n'}no mês</Text>
             </TouchableOpacity>
 
@@ -159,7 +303,7 @@ export default function HomeScreen({ navigation, route }) {
                 })
               }
             >
-              <Text style={styles.metricNumber}>05</Text>
+              <Text style={styles.metricNumber}>{pendingActions}</Text>
               <Text style={styles.metricLabel}>Ações{'\n'}pendentes</Text>
             </TouchableOpacity>
           </View>
@@ -197,39 +341,70 @@ export default function HomeScreen({ navigation, route }) {
             </TouchableOpacity>
           </View>
 
-          <TouchableOpacity
-            style={styles.progressCard}
-            activeOpacity={0.8}
-            onPress={() =>
-              navigation.navigate('InspectionExecution', {
-                establishment: currentEstablishment,
-              })
-            }
-          >
-            <View style={styles.progressCardTop}>
-              <View style={styles.checkIconBox}>
-                <Feather name="check-square" size={20} color="#1E6B5C" />
-              </View>
-
-              <View style={styles.progressInfo}>
-                <Text style={styles.progressTitle}>
-                  Boas práticas de manipulação
-                </Text>
-                <View style={styles.progressSubRow}>
-                  <Text style={styles.progressSubtitle}>
-                    Cozinha · 18 de 30 itens
-                  </Text>
-                  <Text style={styles.progressPercent}>60%</Text>
+          {activeInspection ? (
+            <TouchableOpacity
+              style={styles.progressCard}
+              activeOpacity={0.8}
+              onPress={() =>
+                navigation.navigate('InspectionExecution', {
+                  establishment: currentEstablishment,
+                  inspectionId: activeInspection.id || null,
+                })
+              }
+            >
+              <View style={styles.progressCardTop}>
+                <View style={styles.checkIconBox}>
+                  <Feather name="check-square" size={20} color="#1E6B5C" />
                 </View>
 
-                <View style={styles.progressBarTrack}>
-                  <View style={[styles.progressBarFill, { width: '60%' }]} />
+                <View style={styles.progressInfo}>
+                  <Text style={styles.progressTitle}>
+                    {activeInspection.title}
+                  </Text>
+                  <View style={styles.progressSubRow}>
+                    <Text style={styles.progressSubtitle}>
+                      {activeInspection.sector || 'Geral'} ·{' '}
+                      {activeInspection.answeredCount || 0} de{' '}
+                      {activeInspection.totalCount || 0} itens
+                    </Text>
+                    <Text style={styles.progressPercent}>
+                      {activeInspection.percent || 0}%
+                    </Text>
+                  </View>
+
+                  <View style={styles.progressBarTrack}>
+                    <View
+                      style={[
+                        styles.progressBarFill,
+                        { width: `${activeInspection.percent || 0}%` },
+                      ]}
+                    />
+                  </View>
+                </View>
+              </View>
+            </TouchableOpacity>
+          ) : (
+            <View style={styles.progressCard}>
+              <View style={styles.progressCardTop}>
+                <View style={styles.checkIconBox}>
+                  <Feather name="check-square" size={20} color="#1E6B5C" />
+                </View>
+
+                <View style={styles.progressInfo}>
+                  <Text style={styles.progressTitle}>
+                    Nenhuma inspeção em andamento
+                  </Text>
+                  <Text style={styles.progressSubtitle}>
+                    {hasUnit
+                      ? 'Toque em "Iniciar inspeção" para começar uma visita.'
+                      : 'Aguardando vínculo de unidade pelo administrador.'}
+                  </Text>
                 </View>
               </View>
             </View>
-          </TouchableOpacity>
+          )}
 
-          {/* Cartão de alerta: 2 ações vencem hoje */}
+          {/* Cartão de alerta */}
           <TouchableOpacity
             style={styles.alertCard}
             activeOpacity={0.8}
@@ -241,13 +416,25 @@ export default function HomeScreen({ navigation, route }) {
           >
             <View style={styles.alertLeft}>
               <Ionicons
-                name="time-outline"
+                name={
+                  currentEstablishment.dueTodayCount > 0
+                    ? 'time-outline'
+                    : 'checkmark-circle-outline'
+                }
                 size={24}
                 color="#7A561E"
                 style={styles.alertIcon}
               />
               <View>
-                <Text style={styles.alertTitle}>2 ações vencem hoje</Text>
+                <Text style={styles.alertTitle}>
+                  {currentEstablishment.dueTodayCount > 0
+                    ? `${currentEstablishment.dueTodayCount} ${
+                        currentEstablishment.dueTodayCount === 1
+                          ? 'ação vence hoje'
+                          : 'ações vencem hoje'
+                      }`
+                    : 'Nenhuma ação vencendo hoje'}
+                </Text>
                 <Text style={styles.alertSubtitle}>Abrir plano de ação</Text>
               </View>
             </View>
@@ -261,6 +448,7 @@ export default function HomeScreen({ navigation, route }) {
         navigation={navigation}
         activeRoute="Home"
         establishment={currentEstablishment}
+        userAvatarUri={userAvatarUri}
       />
     </View>
   );
@@ -410,6 +598,19 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#1E6B5C',
   },
+  neutralBadge: {
+    alignSelf: 'flex-start',
+    backgroundColor: '#F1F2EE',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 20,
+    marginBottom: 16,
+  },
+  neutralBadgeText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#5E6E73',
+  },
   cardDivider: {
     height: 1,
     backgroundColor: '#ECEFEF',
@@ -460,9 +661,6 @@ const styles = StyleSheet.create({
     borderColor: 'transparent',
     borderLeftColor: '#257A66',
     transform: [{ rotate: '-35deg' }],
-  },
-  gaugeArcBottom: {
-    display: 'none',
   },
   gaugeInnerCircle: {
     alignItems: 'center',

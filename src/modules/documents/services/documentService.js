@@ -1,6 +1,10 @@
 import * as DocumentPicker from 'expo-document-picker';
 import * as Sharing from 'expo-sharing';
 import api from '../../../services/api';
+import {
+  fetchWithCache,
+  sendOrEnqueue,
+} from '../../../services/offlineSyncService';
 
 let documentsStore = [];
 
@@ -29,6 +33,15 @@ function formatTodayBR() {
   return `${day}/${month}/${year}`;
 }
 
+function resolveMimeType(fileName = '', fallbackMime = '') {
+  if (fallbackMime) return fallbackMime;
+  const lower = String(fileName).toLowerCase();
+  if (/\.(jpe?g)$/.test(lower)) return 'image/jpeg';
+  if (/\.png$/.test(lower)) return 'image/png';
+  if (/\.webp$/.test(lower)) return 'image/webp';
+  return 'application/pdf';
+}
+
 export async function fetchDocumentsList(params = {}) {
   const queryParams = {};
   if (params.establishmentId) {
@@ -41,7 +54,16 @@ export async function fetchDocumentsList(params = {}) {
     queryParams.q = params.q;
   }
 
-  const { data } = await api.get('/documents', { params: queryParams });
+  const cacheKey = `documents:${params.establishmentId || 'all'}:${
+    params.type || 'Todos'
+  }:${params.q || ''}`;
+
+  const { data } = await fetchWithCache(
+    '/documents',
+    { params: queryParams },
+    cacheKey
+  );
+
   const mapped = Array.isArray(data) ? data.map(enrichDocWithSections) : [];
   documentsStore = mapped;
   return mapped;
@@ -56,7 +78,7 @@ export function getDocumentById(id) {
   return found ? enrichDocWithSections(found) : null;
 }
 
-function buildLocalDocRecord(payload) {
+function buildLocalDocRecord(payload, extra = {}) {
   const categoryLabel = TYPE_TO_PLURAL[payload.type] || 'Manuais';
   const todayBR = formatTodayBR();
   const fileName =
@@ -68,6 +90,8 @@ function buildLocalDocRecord(payload) {
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/(^-|-$)/g, '') || 'documento'}.pdf`;
 
+  const isImg = /\.(jpe?g|png|webp|heic)$/i.test(fileName);
+
   return enrichDocWithSections({
     id: `doc-${Date.now()}`,
     establishmentId: String(payload.establishmentId || ''),
@@ -78,11 +102,12 @@ function buildLocalDocRecord(payload) {
     version: payload.version?.trim() || '1.0',
     reviewDate: payload.reviewDate?.trim() || todayBR,
     dateLabel: todayBR,
-    fileFormat: 'PDF',
+    fileFormat: isImg ? 'IMG' : 'PDF',
     fileName,
     fileUri: payload.fileUri || null,
     fileUrl: '',
     summary: `Documento do tipo ${payload.type || 'Manual'}.`,
+    ...extra,
   });
 }
 
@@ -91,57 +116,64 @@ export async function addDocumentRecordAsync(payload) {
   const docType = payload.type || 'Manual';
   const docVersion = payload.version?.trim() || '1.0';
   const reviewDate = payload.reviewDate?.trim() || formatTodayBR();
+  const mimeType = resolveMimeType(payload.fileName, payload.mimeType);
 
-  let responseData = null;
+  const requestConfig = payload.fileUri
+    ? {
+        method: 'post',
+        url: '/documents',
+        label: `Documento: ${payload.title.trim()}`,
+        data: {
+          ...(estId ? { establishmentId: String(estId) } : {}),
+          title: payload.title.trim(),
+          type: docType,
+          version: docVersion,
+          reviewDate,
+        },
+        file: {
+          fieldName: 'file',
+          uri: payload.fileUri,
+          name: payload.fileName || 'documento.pdf',
+          type: mimeType,
+        },
+      }
+    : {
+        method: 'post',
+        url: '/documents',
+        label: `Documento: ${payload.title.trim()}`,
+        data: {
+          establishmentId: estId,
+          title: payload.title.trim(),
+          type: docType,
+          version: docVersion,
+          reviewDate,
+          fileName: payload.fileName,
+        },
+      };
 
-  if (payload.fileUri) {
-    const formData = new FormData();
-    if (estId) formData.append('establishmentId', String(estId));
-    formData.append('title', payload.title.trim());
-    formData.append('type', docType);
-    formData.append('version', docVersion);
-    formData.append('reviewDate', reviewDate);
-    formData.append('file', {
-      uri: payload.fileUri,
-      name: payload.fileName || 'documento.pdf',
-      type: 'application/pdf',
-    });
+  const result = await sendOrEnqueue(requestConfig);
 
-    const { data } = await api.post('/documents', formData, {
-      headers: { 'Content-Type': 'multipart/form-data' },
-    });
-    responseData = data;
-  } else {
-    const { data } = await api.post('/documents', {
-      establishmentId: estId,
-      title: payload.title.trim(),
-      type: docType,
-      version: docVersion,
-      reviewDate,
-      fileName: payload.fileName,
-    });
-    responseData = data;
-  }
+  const created = result.synced
+    ? enrichDocWithSections({
+        ...result.response,
+        establishmentName:
+          result.response?.establishmentName || payload.establishmentName || '',
+        pendingSync: false,
+      })
+    : buildLocalDocRecord(payload, { pendingSync: true });
 
-  const created = enrichDocWithSections({
-    ...responseData,
-    establishmentName:
-      responseData?.establishmentName || payload.establishmentName || '',
-  });
   documentsStore = [created, ...documentsStore];
   return created;
 }
 
-export function addDocumentRecord(payload) {
-  const newDoc = buildLocalDocRecord(payload);
-  documentsStore = [newDoc, ...documentsStore];
-  return newDoc;
+export async function addDocumentRecord(payload) {
+  return addDocumentRecordAsync(payload);
 }
 
 export async function pickDocumentFile(fallbackTitle = 'documento') {
   if (DocumentPicker?.getDocumentAsync) {
     const result = await DocumentPicker.getDocumentAsync({
-      type: 'application/pdf',
+      type: ['application/pdf', 'image/*'],
       copyToCacheDirectory: true,
     });
 
@@ -150,6 +182,7 @@ export async function pickDocumentFile(fallbackTitle = 'documento') {
       return {
         fileName: asset.name || 'documento.pdf',
         fileUri: asset.uri,
+        mimeType: asset.mimeType || resolveMimeType(asset.name),
       };
     }
     return null;
@@ -166,6 +199,7 @@ export async function pickDocumentFile(fallbackTitle = 'documento') {
   return {
     fileName: `${slug}.pdf`,
     fileUri: null,
+    mimeType: 'application/pdf',
   };
 }
 
@@ -181,7 +215,7 @@ export async function shareDocumentPdf(doc, onFallbackAlert) {
       const available = await Sharing.isAvailableAsync();
       if (available) {
         await Sharing.shareAsync(shareTarget, {
-          mimeType: 'application/pdf',
+          mimeType: resolveMimeType(doc?.fileName),
           dialogTitle: doc.title,
         });
         return;
