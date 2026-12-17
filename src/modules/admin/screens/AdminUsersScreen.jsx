@@ -13,6 +13,7 @@ import {
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { adminApiService } from '../services/adminApiService';
+import AdminBottomTabBar from '../../../shared/components/AdminBottomTabBar';
 
 const STATUS_TABS = [
   { key: 'PENDING', label: 'Pendentes' },
@@ -27,14 +28,6 @@ const ROLE_LABELS = {
   CLIENT_MANAGER: 'Gestor do cliente',
   CLIENT_STAFF: 'Equipe do cliente',
 };
-
-const ADMIN_TABS = [
-  { id: 'overview', label: 'Visão geral', icon: 'grid-outline', route: 'AdminOverview' },
-  { id: 'users', label: 'Usuários', icon: 'people-outline', route: 'AdminUsers' },
-  { id: 'units', label: 'Unidades', icon: 'storefront-outline', route: 'AdminEstablishments' },
-  { id: 'sync', label: 'Sync', icon: 'sync-outline', route: 'AdminSync' },
-  { id: 'profile', label: 'Perfil ADM', icon: 'shield-checkmark-outline', route: 'AdminProfile' },
-];
 
 function getInitials(name = '') {
   return name
@@ -247,42 +240,11 @@ export default function AdminUsersScreen({ navigation, route }) {
         )}
       </ScrollView>
 
-      {/* Barra inferior exclusiva Admin */}
-      <View style={styles.bottomTabBar}>
-        {ADMIN_TABS.map((tab) => {
-          const isActive = tab.id === 'users';
-          return (
-            <TouchableOpacity
-              key={tab.id}
-              style={styles.tabItem}
-              activeOpacity={0.75}
-              onPress={() => {
-                if (!isActive) {
-                  navigation.navigate(tab.route, { user: adminUser });
-                }
-              }}
-            >
-              <View
-                style={[
-                  styles.tabIconWrapper,
-                  isActive && styles.tabIconWrapperActive,
-                ]}
-              >
-                <Ionicons
-                  name={tab.icon}
-                  size={20}
-                  color={isActive ? '#0B343E' : '#5E6E73'}
-                />
-              </View>
-              <Text
-                style={[styles.tabLabel, isActive && styles.tabLabelActive]}
-              >
-                {tab.label}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
+      <AdminBottomTabBar
+        navigation={navigation}
+        activeRoute="AdminUsers"
+        user={adminUser}
+      />
     </View>
   );
 }
@@ -482,38 +444,5 @@ const styles = StyleSheet.create({
   },
   actionChipTextManage: {
     color: '#1E6B5C',
-  },
-  bottomTabBar: {
-    flexDirection: 'row',
-    backgroundColor: '#FFFFFF',
-    borderTopWidth: 1,
-    borderTopColor: '#ECECE6',
-    paddingTop: 10,
-    paddingBottom: Platform.OS === 'ios' ? 24 : 12,
-    paddingHorizontal: 8,
-  },
-  tabItem: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  tabIconWrapper: {
-    width: 44,
-    height: 30,
-    borderRadius: 15,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 4,
-  },
-  tabIconWrapperActive: {
-    backgroundColor: '#E3F1EC',
-  },
-  tabLabel: {
-    fontSize: 10,
-    color: '#5E6E73',
-  },
-  tabLabelActive: {
-    color: '#0B343E',
-    fontWeight: '700',
   },
 });

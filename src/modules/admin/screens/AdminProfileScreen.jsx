@@ -13,14 +13,7 @@ import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import api from '../../../services/api';
-
-const ADMIN_TABS = [
-  { id: 'overview', label: 'Visão geral', icon: 'grid-outline', route: 'AdminOverview' },
-  { id: 'users', label: 'Usuários', icon: 'people-outline', route: 'AdminUsers' },
-  { id: 'units', label: 'Unidades', icon: 'storefront-outline', route: 'AdminEstablishments' },
-  { id: 'sync', label: 'Sync', icon: 'sync-outline', route: 'AdminSync' },
-  { id: 'profile', label: 'Perfil ADM', icon: 'shield-checkmark-outline', route: 'AdminProfile' },
-];
+import AdminBottomTabBar from '../../../shared/components/AdminBottomTabBar';
 
 function getInitials(name = '') {
   return name
@@ -194,8 +187,8 @@ export default function AdminProfileScreen({ navigation, route }) {
             <TouchableOpacity
               style={styles.menuRow}
               onPress={() =>
-              navigation.navigate('SecurityAccount', { user: adminUser })
-                }
+                navigation.navigate('SecurityAccount', { user: adminUser })
+              }
             >
               <Ionicons name="key-outline" size={20} color="#1E6B5C" />
               <View style={styles.menuTextCol}>
@@ -232,42 +225,11 @@ export default function AdminProfileScreen({ navigation, route }) {
         </View>
       </ScrollView>
 
-      {/* Barra inferior exclusiva Admin */}
-      <View style={styles.bottomTabBar}>
-        {ADMIN_TABS.map((tab) => {
-          const isActive = tab.id === 'profile';
-          return (
-            <TouchableOpacity
-              key={tab.id}
-              style={styles.tabItem}
-              activeOpacity={0.75}
-              onPress={() => {
-                if (!isActive) {
-                  navigation.navigate(tab.route, { user: adminUser });
-                }
-              }}
-            >
-              <View
-                style={[
-                  styles.tabIconWrapper,
-                  isActive && styles.tabIconWrapperActive,
-                ]}
-              >
-                <Ionicons
-                  name={tab.icon}
-                  size={20}
-                  color={isActive ? '#0B343E' : '#5E6E73'}
-                />
-              </View>
-              <Text
-                style={[styles.tabLabel, isActive && styles.tabLabelActive]}
-              >
-                {tab.label}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
+      <AdminBottomTabBar
+        navigation={navigation}
+        activeRoute="AdminProfile"
+        user={adminUser}
+      />
     </View>
   );
 }
@@ -466,38 +428,5 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '700',
     color: '#9B2C2C',
-  },
-  bottomTabBar: {
-    flexDirection: 'row',
-    backgroundColor: '#FFFFFF',
-    borderTopWidth: 1,
-    borderTopColor: '#ECECE6',
-    paddingTop: 10,
-    paddingBottom: Platform.OS === 'ios' ? 24 : 12,
-    paddingHorizontal: 8,
-  },
-  tabItem: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  tabIconWrapper: {
-    width: 44,
-    height: 30,
-    borderRadius: 15,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 4,
-  },
-  tabIconWrapperActive: {
-    backgroundColor: '#E3F1EC',
-  },
-  tabLabel: {
-    fontSize: 10,
-    color: '#5E6E73',
-  },
-  tabLabelActive: {
-    color: '#0B343E',
-    fontWeight: '700',
   },
 });
