@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { View, StyleSheet } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import Routes from './src/routes';
 import { AlertProvider } from './src/shared/context/AlertContext';
@@ -27,14 +28,16 @@ export default function App() {
   }, []);
 
   return (
-    <SafeAreaProvider>
-      <AlertProvider>
-        <View style={styles.root}>
-          <Routes />
-          <OfflineSyncBanner />
-        </View>
-      </AlertProvider>
-    </SafeAreaProvider>
+    <GestureHandlerRootView style={styles.root}>
+      <SafeAreaProvider>
+        <AlertProvider>
+          <View style={styles.root}>
+            <Routes />
+            <OfflineSyncBanner />
+          </View>
+        </AlertProvider>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
   );
 }
 
