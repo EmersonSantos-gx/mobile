@@ -236,7 +236,7 @@ export default function AdminManageAccessScreen({ navigation, route }) {
             <Text style={styles.backText}>Usuários</Text>
           </TouchableOpacity>
 
-          <Text style={styles.kicker}>08 · GERENCIAR ACESSO</Text>
+          
           <Text style={styles.title}>Permissões e bloqueio</Text>
           <Text style={styles.subtitle}>
             Ajuste o nível de acesso, unidades vinculadas e bloqueio da conta.

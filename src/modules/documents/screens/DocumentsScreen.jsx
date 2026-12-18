@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -32,13 +32,21 @@ export default function DocumentsScreen({ navigation, route }) {
   const [selectedEstablishment, setSelectedEstablishment] = useState(
     route?.params?.establishment || null
   );
+  const selectedEstRef = useRef(route?.params?.establishment || null);
+
   const [estModalVisible, setEstModalVisible] = useState(false);
   const [search, setSearch] = useState('');
   const [selectedFilter, setSelectedFilter] = useState('Todos');
   const [documents, setDocuments] = useState(() => getDocumentsList());
   const [loadingDocs, setLoadingDocs] = useState(false);
 
+  const setActiveEst = useCallback((est) => {
+    selectedEstRef.current = est;
+    setSelectedEstablishment(est);
+  }, []);
+
   const loadEstablishments = useCallback(async () => {
+    const paramEst = route?.params?.establishment || null;
     try {
       const { data } = await api.get('/establishments');
       const list = Array.isArray(data)
@@ -51,29 +59,35 @@ export default function DocumentsScreen({ navigation, route }) {
       setEstablishments(list);
 
       let activeEst = null;
-      setSelectedEstablishment((prev) => {
-        if (route?.params?.establishment?.id) {
-          activeEst = route.params.establishment;
-          return activeEst;
-        }
-        if (prev?.id && list.some((e) => String(e.id) === String(prev.id))) {
-          activeEst = prev;
-          return prev;
-        }
+      const currentPrev = selectedEstRef.current;
+
+      if (paramEst?.id) {
+        activeEst =
+          list.find((e) => String(e.id) === String(paramEst.id)) || paramEst;
+      } else if (
+        currentPrev?.id &&
+        list.some((e) => String(e.id) === String(currentPrev.id))
+      ) {
+        activeEst = currentPrev;
+      } else {
         activeEst = list[0] || null;
-        return activeEst;
-      });
+      }
+
+      setActiveEst(activeEst);
       return activeEst;
     } catch {
-      if (route?.params?.establishment) {
-        setSelectedEstablishment(route.params.establishment);
-        return route.params.establishment;
+      if (paramEst) {
+        setActiveEst(paramEst);
+        return paramEst;
+      }
+      if (selectedEstRef.current) {
+        return selectedEstRef.current;
       }
       setEstablishments([]);
-      setSelectedEstablishment(null);
+      setActiveEst(null);
       return null;
     }
-  }, [route?.params?.establishment]);
+  }, [route?.params?.establishment, setActiveEst]);
 
   const loadDocuments = useCallback(async (est) => {
     if (!est?.id) {
@@ -96,7 +110,7 @@ export default function DocumentsScreen({ navigation, route }) {
       let active = true;
       async function sync() {
         const est = await loadEstablishments();
-        if (active) {
+        if (active && est?.id) {
           await loadDocuments(est);
         }
       }
@@ -142,13 +156,14 @@ export default function DocumentsScreen({ navigation, route }) {
             resizeMode="contain"
           />
 
-          <Image
-            source={require('../../../../assets/Nutrysanicon.png')}
-            style={styles.headerLogo}
-            resizeMode="contain"
-          />
-
-          <Text style={styles.title}>Documentos</Text>
+          <View style={styles.headerTopRow}>
+            <Image
+              source={require('../../../../assets/Nutrysanicon.png')}
+              style={styles.headerLogo}
+              resizeMode="contain"
+            />
+            <Text style={styles.title}>Documentos</Text>
+          </View>
 
           <TouchableOpacity
             style={styles.establishmentBox}
@@ -319,7 +334,7 @@ export default function DocumentsScreen({ navigation, route }) {
                         isSelected && styles.modalOptionSelected,
                       ]}
                       onPress={() => {
-                        setSelectedEstablishment(item);
+                        setActiveEst(item);
                         setEstModalVisible(false);
                         loadDocuments(item);
                       }}
@@ -378,16 +393,21 @@ const styles = StyleSheet.create({
     height: 200,
     opacity: 0.2,
   },
+  headerTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginBottom: 16,
+  },
   headerLogo: {
-    width: 155,
-    height: 44,
-    marginBottom: 14,
+    width: 42,
+    height: 42,
   },
   title: {
-    fontSize: 30,
+    fontSize: 28,
     fontWeight: 'bold',
     color: '#FAF8F3',
-    marginBottom: 14,
+    fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
   },
   establishmentBox: {
     backgroundColor: 'rgba(255, 255, 255, 0.08)',

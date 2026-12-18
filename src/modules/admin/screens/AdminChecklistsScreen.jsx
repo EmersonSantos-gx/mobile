@@ -177,7 +177,7 @@ export default function AdminChecklistsScreen({ navigation, route }) {
           </TouchableOpacity>
         </View>
 
-        <Text style={styles.kicker}>04 · CHECKLISTS E PADRÕES</Text>
+        
         <Text style={styles.title}>Modelos de checklist</Text>
         <Text style={styles.subtitle}>
           Gerencie modelos por segmento, perguntas e checklists por unidade.

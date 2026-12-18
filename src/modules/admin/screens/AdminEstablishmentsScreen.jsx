@@ -198,7 +198,7 @@ export default function AdminEstablishmentsScreen({ navigation, route }) {
           </TouchableOpacity>
         </View>
 
-        <Text style={styles.kicker}>03 · ESTABELECIMENTOS</Text>
+       
         <Text style={styles.title}>Unidades cadastradas</Text>
         <Text style={styles.subtitle}>
           Gerencie dados das unidades, conformidade e checklists habilitados.

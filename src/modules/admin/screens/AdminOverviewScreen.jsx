@@ -164,7 +164,7 @@ export default function AdminOverviewScreen({ navigation, route }) {
             </TouchableOpacity>
           </View>
 
-          <Text style={styles.kicker}>01 · VISÃO GERAL</Text>
+          
           <Text style={styles.title}>Olá, {adminUser.name}</Text>
           <Text style={styles.subtitle}>
             Acompanhe cadastros, unidades, checklists e envios da equipe.

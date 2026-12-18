@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -10,10 +10,13 @@ import {
   Alert,
   ActivityIndicator,
   KeyboardAvoidingView,
+  Modal,
+  FlatList,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { plansService } from '../services/plansService';
+import api from '../../../services/api';
 import BottomTabBar from '../../../shared/components/BottomTabBar';
 
 const C = {
@@ -27,53 +30,109 @@ const C = {
   border: '#ECE8DF',
 };
 
-const UNITS = ['Dev & Code', 'Bistrô do Mar', 'Café das Palmeiras'];
 const REMINDERS = ['30 minutos antes', '1 hora antes', '1 dia antes'];
 
 export default function ScheduleConsultationScreen({ navigation, route }) {
   const editing = route.params?.consultation || null;
-  const establishment = route?.params?.establishment || {
-    id: editing?.establishmentId || '1',
-    name: editing?.establishmentName || UNITS[0],
-    conformity: 86,
-  };
+  const routeEstablishment = route?.params?.establishment || null;
+
+  const [establishments, setEstablishments] = useState([]);
+  const [loadingEstablishments, setLoadingEstablishments] = useState(true);
+  const [estModalVisible, setEstModalVisible] = useState(false);
+
+  const [selectedEstablishment, setSelectedEstablishment] = useState(() => {
+    if (editing?.establishmentId || editing?.establishmentName) {
+      return {
+        id: String(editing.establishmentId || ''),
+        name: editing.establishmentName || 'Estabelecimento',
+        address: editing.location || '',
+        conformity: routeEstablishment?.conformity ?? 0,
+      };
+    }
+    if (routeEstablishment?.id || routeEstablishment?.name) {
+      return {
+        id: String(routeEstablishment.id || ''),
+        name: routeEstablishment.name || 'Estabelecimento',
+        address: routeEstablishment.address || '',
+        conformity: routeEstablishment.conformity ?? 0,
+      };
+    }
+    return null;
+  });
 
   const initialDate =
     editing?.date ||
     route.params?.initialDate ||
     new Date().toISOString().slice(0, 10);
 
-  const [establishmentName, setEstablishmentName] = useState(
-    editing?.establishmentName || establishment.name || UNITS[0]
-  );
   const [title, setTitle] = useState(editing?.title || '');
   const [date, setDate] = useState(initialDate);
   const [startTime, setStartTime] = useState(editing?.startTime || '09:00');
   const [endTime, setEndTime] = useState(editing?.endTime || '10:30');
   const [modality, setModality] = useState(editing?.modality || 'PRESENCIAL');
   const [location, setLocation] = useState(
-    editing?.location || 'Rua Dr. Antônio Gouveia, 450 · Pajuçara, Maceió'
+    editing?.location || routeEstablishment?.address || ''
   );
   const [meetingLink, setMeetingLink] = useState(editing?.meetingLink || '');
-  const [consultant, setConsultant] = useState(
-    editing?.consultant || 'Dra. Camila Nogueira'
-  );
+  const [consultant, setConsultant] = useState(editing?.consultant || '');
 
   const [showMore, setShowMore] = useState(
     Boolean(editing?.objective || editing?.checklistName)
   );
   const [objective, setObjective] = useState(editing?.objective || '');
   const [checklistName, setChecklistName] = useState(
-    editing?.checklistName || 'Boas práticas de manipulação (RDC 216)'
+    editing?.checklistName || ''
   );
   const [reminder, setReminder] = useState(editing?.reminder || '1 hora antes');
   const [saving, setSaving] = useState(false);
 
+  const loadEstablishments = useCallback(async () => {
+    try {
+      setLoadingEstablishments(true);
+      const { data } = await api.get('/establishments');
+      const list = Array.isArray(data)
+        ? data.map((item) => ({
+            id: String(item.id),
+            name: item.trade_name || item.name || 'Estabelecimento',
+            address: [item.address, item.neighborhood, item.city]
+              .filter(Boolean)
+              .join(' · '),
+            conformity: item.conformity_score ?? 0,
+          }))
+        : [];
+      setEstablishments(list);
+
+      setSelectedEstablishment((prev) => {
+        if (prev?.id) {
+          const found = list.find((e) => String(e.id) === String(prev.id));
+          return found || prev;
+        }
+        return list[0] || null;
+      });
+    } catch {
+      setEstablishments([]);
+    } finally {
+      setLoadingEstablishments(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadEstablishments();
+  }, [loadEstablishments]);
+
+  function handleSelectEstablishment(item) {
+    setSelectedEstablishment(item);
+    setEstModalVisible(false);
+    if (modality === 'PRESENCIAL' && item?.address && !editing) {
+      setLocation(item.address);
+    }
+  }
+
   async function handleSave() {
-    if (!title.trim() || !establishmentName.trim() || !date.trim()) {
+    if (!selectedEstablishment?.name || !title.trim() || !date.trim()) {
       Alert.alert(
         'Campos obrigatórios',
-        'Preencha estabelecimento, título e data da consultoria.'
+        'Selecione um estabelecimento e preencha o título e a data da consultoria.'
       );
       return;
     }
@@ -90,8 +149,8 @@ export default function ScheduleConsultationScreen({ navigation, route }) {
       setSaving(true);
       const saved = await plansService.saveConsultation({
         id: editing?.id,
-        establishmentId: editing?.establishmentId || establishment.id || '1',
-        establishmentName: establishmentName.trim(),
+        establishmentId: selectedEstablishment.id || '',
+        establishmentName: selectedEstablishment.name,
         title: title.trim(),
         date: date.trim(),
         startTime: startTime.trim() || '09:00',
@@ -107,10 +166,7 @@ export default function ScheduleConsultationScreen({ navigation, route }) {
 
       navigation.replace('ConsultationConfirmed', {
         consultation: saved,
-        establishment: {
-          ...establishment,
-          name: establishmentName.trim(),
-        },
+        establishment: selectedEstablishment,
       });
     } catch {
       Alert.alert('Erro', 'Não foi possível salvar a consultoria.');
@@ -143,7 +199,7 @@ export default function ScheduleConsultationScreen({ navigation, route }) {
 
       <KeyboardAvoidingView
         style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
         <ScrollView
           style={styles.scrollView}
@@ -153,25 +209,41 @@ export default function ScheduleConsultationScreen({ navigation, route }) {
         >
           <View style={styles.card}>
             <Text style={styles.label}>Estabelecimento</Text>
-            <View style={styles.chipsRow}>
-              {UNITS.map((u) => {
-                const active = establishmentName === u;
-                return (
-                  <TouchableOpacity
-                    key={u}
-                    style={[styles.chip, active && styles.chipActive]}
-                    onPress={() => setEstablishmentName(u)}
-                    activeOpacity={0.8}
-                  >
-                    <Text
-                      style={[styles.chipText, active && styles.chipTextActive]}
-                    >
-                      {u}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
+            <TouchableOpacity
+              style={styles.selectBox}
+              activeOpacity={0.8}
+              onPress={() => {
+                if (establishments.length > 0) {
+                  setEstModalVisible(true);
+                } else if (!loadingEstablishments) {
+                  Alert.alert(
+                    'Sem unidades cadastradas',
+                    'Nenhum estabelecimento foi encontrado na sua conta.'
+                  );
+                }
+              }}
+            >
+              <View style={styles.selectIconWrap}>
+                <Ionicons name="storefront-outline" size={18} color={C.green} />
+              </View>
+              <Text
+                style={[
+                  styles.selectText,
+                  !selectedEstablishment?.name && styles.selectPlaceholder,
+                ]}
+                numberOfLines={1}
+              >
+                {loadingEstablishments
+                  ? 'Carregando estabelecimentos...'
+                  : selectedEstablishment?.name ||
+                    'Selecione o estabelecimento'}
+              </Text>
+              {loadingEstablishments ? (
+                <ActivityIndicator size="small" color={C.green} />
+              ) : (
+                <Ionicons name="chevron-down" size={20} color={C.muted} />
+              )}
+            </TouchableOpacity>
 
             <Text style={styles.label}>Título da consultoria</Text>
             <TextInput
@@ -367,11 +439,71 @@ export default function ScheduleConsultationScreen({ navigation, route }) {
         </ScrollView>
       </KeyboardAvoidingView>
 
+      {/* Modal de seleção de estabelecimento */}
+      <Modal
+        visible={estModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setEstModalVisible(false)}
+      >
+        <TouchableOpacity
+          style={styles.modalOverlay}
+          activeOpacity={1}
+          onPress={() => setEstModalVisible(false)}
+        >
+          <View style={styles.modalContent}>
+            <Text style={styles.modalTitle}>Selecione o estabelecimento</Text>
+            {establishments.length === 0 ? (
+              <Text style={styles.modalEmptyText}>
+                Nenhum estabelecimento cadastrado ainda.
+              </Text>
+            ) : (
+              <FlatList
+                data={establishments}
+                keyExtractor={(item) => String(item.id)}
+                renderItem={({ item }) => {
+                  const isSelected =
+                    String(item.id) === String(selectedEstablishment?.id);
+                  return (
+                    <TouchableOpacity
+                      style={[
+                        styles.modalOption,
+                        isSelected && styles.modalOptionSelected,
+                      ]}
+                      onPress={() => handleSelectEstablishment(item)}
+                    >
+                      <View style={{ flex: 1, paddingRight: 8 }}>
+                        <Text
+                          style={[
+                            styles.modalOptionText,
+                            isSelected && styles.modalOptionTextSelected,
+                          ]}
+                        >
+                          {item.name}
+                        </Text>
+                        {item.address ? (
+                          <Text style={styles.modalOptionSub} numberOfLines={1}>
+                            {item.address}
+                          </Text>
+                        ) : null}
+                      </View>
+                      {isSelected && (
+                        <Ionicons name="checkmark" size={20} color={C.green} />
+                      )}
+                    </TouchableOpacity>
+                  );
+                }}
+              />
+            )}
+          </View>
+        </TouchableOpacity>
+      </Modal>
+
       {/* Barra de navegação inferior padronizada */}
       <BottomTabBar
         navigation={navigation}
         activeRoute="PlansSchedule"
-        establishment={establishment}
+        establishment={selectedEstablishment}
       />
     </View>
   );
@@ -432,6 +564,35 @@ const styles = StyleSheet.create({
     color: C.text,
     marginBottom: 6,
     marginTop: 10,
+  },
+  selectBox: {
+    height: 48,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#DCE2DF',
+    backgroundColor: '#FAF8F3',
+    paddingHorizontal: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  selectIconWrap: {
+    width: 30,
+    height: 30,
+    borderRadius: 8,
+    backgroundColor: C.greenSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  selectText: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: '600',
+    color: C.text,
+  },
+  selectPlaceholder: {
+    color: '#9AA6AD',
+    fontWeight: '400',
   },
   input: {
     height: 46,
@@ -535,5 +696,54 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 16,
     fontWeight: '700',
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(11, 52, 62, 0.45)',
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+  },
+  modalContent: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    padding: 20,
+    maxHeight: '55%',
+  },
+  modalTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: C.text,
+    marginBottom: 14,
+  },
+  modalEmptyText: {
+    fontSize: 14,
+    color: C.muted,
+    textAlign: 'center',
+    paddingVertical: 12,
+  },
+  modalOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 13,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+  },
+  modalOptionSelected: {
+    backgroundColor: C.greenSoft,
+  },
+  modalOptionText: {
+    fontSize: 15,
+    color: C.text,
+    fontWeight: '500',
+  },
+  modalOptionTextSelected: {
+    fontWeight: 'bold',
+    color: C.green,
+  },
+  modalOptionSub: {
+    fontSize: 12,
+    color: C.muted,
+    marginTop: 2,
   },
 });

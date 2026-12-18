@@ -134,7 +134,7 @@ export default function AdminSyncScreen({ navigation, route }) {
           <Text style={styles.backText}>Visão geral</Text>
         </TouchableOpacity>
 
-        <Text style={styles.kicker}>05 · SINCRONIZAÇÃO DE ENVIOS</Text>
+        
         <Text style={styles.title}>Monitoramento de envios</Text>
         <Text style={styles.subtitle}>
           Acompanhe as vistorias enviadas pelas consultoras e revise pendências.

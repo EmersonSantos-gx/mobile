@@ -266,7 +266,7 @@ export default function InspectionsScreen({ navigation, route }) {
           />
         }
       >
-        {/* Cabeçalho escuro padrão com botão quadrado ← e logo N */}
+        {/* Cabeçalho escuro padrão com botão ←, título centralizado e logo N */}
         <View style={styles.header}>
           <Image
             source={require('../../../../assets/Gravura_2.png')}
@@ -289,14 +289,14 @@ export default function InspectionsScreen({ navigation, route }) {
               <Ionicons name="arrow-back" size={20} color="#FAF8F3" />
             </TouchableOpacity>
 
+            <Text style={styles.headerTitle}>Inspeções</Text>
+
             <Image
               source={require('../../../../assets/Nutrysanicon.png')}
               style={styles.headerLogoIcon}
               resizeMode="contain"
             />
           </View>
-
-          <Text style={styles.headerTitle}>Inspeções</Text>
 
           {/* Seletor de Estabelecimento */}
           <TouchableOpacity
@@ -677,7 +677,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 14,
+    marginBottom: 18,
+    minHeight: 42,
   },
   backButton: {
     width: 42,
@@ -688,15 +689,17 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   headerLogoIcon: {
-    width: 36,
-    height: 36,
+    width: 42,
+    height: 42,
   },
   headerTitle: {
-    fontSize: 34,
+    flex: 1,
+    textAlign: 'center',
+    fontSize: 24,
     fontWeight: 'bold',
     color: '#FAF8F3',
     fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
-    marginBottom: 16,
+    paddingHorizontal: 8,
   },
   unitSelector: {
     flexDirection: 'row',

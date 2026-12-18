@@ -131,7 +131,7 @@ export default function AdminSubmissionDetailsScreen({ navigation, route }) {
             <Text style={styles.backText}>Sincronização</Text>
           </TouchableOpacity>
 
-          <Text style={styles.kicker}>10 · DETALHES DO ENVIO</Text>
+          
           <Text style={styles.title}>
             INS-{String(inspection.id || 0).padStart(4, '0')} · {unitName}
           </Text>

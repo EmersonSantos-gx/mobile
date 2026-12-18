@@ -108,7 +108,7 @@ export default function AdminUsersScreen({ navigation, route }) {
           <Text style={styles.backText}>Visão geral</Text>
         </TouchableOpacity>
 
-        <Text style={styles.kicker}>02 · USUÁRIOS E EQUIPE</Text>
+        
         <Text style={styles.title}>Usuários e aprovações</Text>
         <Text style={styles.subtitle}>
           Analise novos cadastros, defina perfis e gerencie acessos por unidade.

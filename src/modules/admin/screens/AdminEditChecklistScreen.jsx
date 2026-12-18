@@ -209,7 +209,7 @@ export default function AdminEditChecklistScreen({ navigation, route }) {
           </TouchableOpacity>
         </View>
 
-        <Text style={styles.kicker}>09 · EDITAR CHECKLIST</Text>
+        
         <Text style={styles.title} numberOfLines={2}>
           {template?.title || initialTitle}
         </Text>

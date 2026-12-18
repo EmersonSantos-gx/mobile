@@ -243,7 +243,7 @@ export default function AdminVisitReportScreen({ navigation, route }) {
             </TouchableOpacity>
           </View>
 
-          <Text style={styles.kicker}>11 · RELATÓRIO DA VISITA</Text>
+          
           <Text style={styles.title}>{unitName}</Text>
           <Text style={styles.subtitle}>
             {inspection.template_title || 'Checklist sanitário'}

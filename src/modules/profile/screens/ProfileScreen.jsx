@@ -12,11 +12,28 @@ import {
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
+import * as FileSystem from 'expo-file-system';
 import { profileService } from '../services/profileService';
 import BottomTabBar from '../../../shared/components/BottomTabBar';
 import { useAppAlert } from '../../../shared/context/AlertContext';
 
 const { width } = Dimensions.get('window');
+
+async function persistAvatarLocally(uri) {
+  if (!uri) return null;
+  if (/^https?:\/\//i.test(uri)) return uri;
+  if (!FileSystem.documentDirectory) return uri;
+
+  try {
+    const extMatch = String(uri).match(/\.(png|jpe?g|webp)(\?.*)?$/i);
+    const ext = extMatch ? extMatch[1].toLowerCase() : 'jpg';
+    const dest = `${FileSystem.documentDirectory}profile_avatar_${Date.now()}.${ext}`;
+    await FileSystem.copyAsync({ from: uri, to: dest });
+    return dest;
+  } catch {
+    return uri;
+  }
+}
 
 export default function ProfileScreen({ navigation, route }) {
   const { showAlert } = useAppAlert();
@@ -37,36 +54,59 @@ export default function ProfileScreen({ navigation, route }) {
 
   useFocusEffect(
     useCallback(() => {
+      let active = true;
+
       async function loadProfile() {
-        const data = await profileService.getProfile();
-        const fullName = (data?.fullName || '').trim();
-        const initials = fullName
-          ? fullName
-              .split(' ')
-              .filter(Boolean)
-              .slice(0, 2)
-              .map((part) => part[0].toUpperCase())
-              .join('')
-          : 'NU';
+        try {
+          const data = await profileService.getProfile();
+          if (!active) return;
 
-        const pendingCount = Number(data?.pendingFields) || 0;
+          const fullName = (data?.fullName || '').trim();
+          const initials = fullName
+            ? fullName
+                .split(' ')
+                .filter(Boolean)
+                .slice(0, 2)
+                .map((part) => part[0].toUpperCase())
+                .join('')
+            : 'NU';
 
-        setUser({
-          name: fullName || 'Consultor(a)',
-          initials,
-          roleLabel: data?.roleTitle || 'Consultor sanitário',
-          pendingFields: pendingCount,
-          avatarUri: data?.avatarUri || null,
-        });
+          const pendingCount = Number(data?.pendingFields) || 0;
+          const savedAvatar = data?.avatarUri || data?.avatar_url || null;
+
+          setUser({
+            name: fullName || 'Consultor(a)',
+            initials,
+            roleLabel: data?.roleTitle || 'Consultor sanitário',
+            pendingFields: pendingCount,
+            avatarUri: savedAvatar,
+          });
+        } catch {
+          // Mantém o estado atual se falhar a leitura
+        }
       }
+
       loadProfile();
+      return () => {
+        active = false;
+      };
     }, [])
   );
 
   function handleChangeProfilePhoto() {
     profileService.openPhotoOptions(async (uri) => {
-      await profileService.saveProfile({ avatarUri: uri });
-      setUser((prev) => ({ ...prev, avatarUri: uri }));
+      try {
+        const finalUri = uri ? await persistAvatarLocally(uri) : null;
+        await profileService.saveProfile({ avatarUri: finalUri });
+        setUser((prev) => ({ ...prev, avatarUri: finalUri }));
+      } catch {
+        showAlert({
+          type: 'error',
+          title: 'Erro ao salvar foto',
+          message: 'Não foi possível atualizar a foto de perfil agora.',
+          primaryText: 'OK',
+        });
+      }
     }, Boolean(user.avatarUri));
   }
 
@@ -175,8 +215,12 @@ export default function ProfileScreen({ navigation, route }) {
               <View style={styles.avatarRing}>
                 {user.avatarUri ? (
                   <Image
+                    key={user.avatarUri}
                     source={{ uri: user.avatarUri }}
                     style={styles.avatarImage}
+                    onError={() =>
+                      setUser((prev) => ({ ...prev, avatarUri: null }))
+                    }
                   />
                 ) : (
                   <View style={styles.avatarFallback}>

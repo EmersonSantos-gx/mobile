@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -7,10 +7,12 @@ import {
   StyleSheet,
   Platform,
   ActivityIndicator,
+  Alert,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
+import { Swipeable } from 'react-native-gesture-handler';
 import { plansService } from '../services/plansService';
 import BottomTabBar from '../../../shared/components/BottomTabBar';
 
@@ -23,6 +25,7 @@ const C = {
   muted: '#5F7088',
   card: '#FFFFFF',
   border: '#ECE8DF',
+  danger: '#C84B4B',
 };
 
 const MESES = [
@@ -56,6 +59,7 @@ export default function PlansScheduleScreen({ navigation, route }) {
   const [consultorias, setConsultorias] = useState([]);
   const [loading, setLoading] = useState(true);
 
+  const swipeableRefs = useRef({});
   const monthPrefix = `${ano}-${String(mes + 1).padStart(2, '0')}`;
 
   const carregarConsultorias = useCallback(async () => {
@@ -75,6 +79,60 @@ export default function PlansScheduleScreen({ navigation, route }) {
       carregarConsultorias();
     }, [carregarConsultorias])
   );
+
+  function closeSwipe(id) {
+    const ref = swipeableRefs.current[id];
+    if (ref && typeof ref.close === 'function') {
+      ref.close();
+    }
+  }
+
+  function confirmDelete(item) {
+    Alert.alert(
+      'Excluir consultoria',
+      `Tem certeza que deseja excluir "${item.title || 'esta consultoria'}"?`,
+      [
+        {
+          text: 'Cancelar',
+          style: 'cancel',
+          onPress: () => closeSwipe(item.id),
+        },
+        {
+          text: 'Excluir',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              if (typeof plansService.deleteConsultation === 'function') {
+                await plansService.deleteConsultation(item.id);
+              }
+              setConsultorias((prev) =>
+                prev.filter((c) => String(c.id) !== String(item.id))
+              );
+            } catch {
+              Alert.alert(
+                'Erro',
+                'Não foi possível excluir a consultoria agora.'
+              );
+              closeSwipe(item.id);
+            }
+          },
+        },
+      ]
+    );
+  }
+
+  function renderRightActions(item) {
+    return (
+      <TouchableOpacity
+        style={styles.deleteSwipeBtn}
+        activeOpacity={0.85}
+        onPress={() => confirmDelete(item)}
+      >
+        <Ionicons name="trash-outline" size={20} color="#FFFFFF" />
+        <Text style={styles.deleteSwipeText}>Excluir</Text>
+      </TouchableOpacity>
+    );
+  }
 
   const porData = useMemo(() => {
     const mapa = {};
@@ -245,7 +303,7 @@ export default function PlansScheduleScreen({ navigation, route }) {
                     doDia.length === 1
                       ? 'consultoria agendada'
                       : 'consultorias agendadas'
-                  }`}
+                  } · Arraste para excluir`}
             </Text>
 
             {loading ? (
@@ -256,34 +314,48 @@ export default function PlansScheduleScreen({ navigation, route }) {
               />
             ) : (
               doDia.map((c) => (
-                <View key={c.id} style={styles.consultCard}>
-                  <View style={styles.timeCol}>
-                    <Text style={styles.startTime}>{c.startTime}</Text>
-                    <Text style={styles.endTime}>{c.endTime}</Text>
-                  </View>
+                <Swipeable
+                  key={c.id}
+                  ref={(ref) => {
+                    swipeableRefs.current[c.id] = ref;
+                  }}
+                  renderRightActions={() => renderRightActions(c)}
+                  overshootRight={false}
+                  containerStyle={styles.swipeContainer}
+                >
+                  <View style={styles.consultCard}>
+                    <View style={styles.timeCol}>
+                      <Text style={styles.startTime}>{c.startTime}</Text>
+                      <Text style={styles.endTime}>{c.endTime}</Text>
+                    </View>
 
-                  <View style={styles.infoCol}>
-                    <Text style={styles.consultTitle}>{c.title}</Text>
-                    <Text style={styles.consultMeta}>
-                      {c.establishmentName} ·{' '}
-                      {c.modality === 'ONLINE' ? 'Online' : 'Presencial'}
-                    </Text>
-                    <Text style={styles.consultSub}>
-                      Consultora: {c.consultant}
-                    </Text>
-                  </View>
+                    <View style={styles.infoCol}>
+                      <Text style={styles.consultTitle}>{c.title}</Text>
+                      <Text style={styles.consultMeta}>
+                        {c.establishmentName} ·{' '}
+                        {c.modality === 'ONLINE' ? 'Online' : 'Presencial'}
+                      </Text>
+                      <Text style={styles.consultSub}>
+                        Consultora: {c.consultant}
+                      </Text>
+                    </View>
 
-                  <TouchableOpacity
-                    style={styles.editBtn}
-                    onPress={() =>
-                      navigation.navigate('ScheduleConsultation', {
-                        consultation: c,
-                      })
-                    }
-                  >
-                    <Ionicons name="pencil-outline" size={20} color={C.green} />
-                  </TouchableOpacity>
-                </View>
+                    <TouchableOpacity
+                      style={styles.editBtn}
+                      onPress={() =>
+                        navigation.navigate('ScheduleConsultation', {
+                          consultation: c,
+                        })
+                      }
+                    >
+                      <Ionicons
+                        name="pencil-outline"
+                        size={20}
+                        color={C.green}
+                      />
+                    </TouchableOpacity>
+                  </View>
+                </Swipeable>
               ))
             )}
 
@@ -310,8 +382,7 @@ export default function PlansScheduleScreen({ navigation, route }) {
       />
     </View>
   );
-}
-const styles = StyleSheet.create({
+}const styles = StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: C.bg,
@@ -470,16 +541,34 @@ const styles = StyleSheet.create({
     marginTop: 4,
     marginBottom: 14,
   },
+  swipeContainer: {
+    marginBottom: 12,
+    borderRadius: 18,
+    overflow: 'hidden',
+  },
   consultCard: {
     backgroundColor: C.card,
     borderRadius: 18,
     padding: 14,
-    marginBottom: 12,
     borderWidth: 1,
     borderColor: C.border,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
+  },
+  deleteSwipeBtn: {
+    backgroundColor: C.danger,
+    width: 88,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderTopRightRadius: 18,
+    borderBottomRightRadius: 18,
+    gap: 4,
+  },
+  deleteSwipeText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
   },
   timeCol: {
     width: 64,

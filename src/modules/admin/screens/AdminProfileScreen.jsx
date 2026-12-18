@@ -68,7 +68,7 @@ export default function AdminProfileScreen({ navigation, route }) {
       >
         {/* Cabeçalho */}
         <View style={styles.header}>
-          <Text style={styles.kicker}>12 · PERFIL ADM</Text>
+          
           <Text style={styles.title}>Conta e configurações</Text>
           <Text style={styles.subtitle}>
             Gerencie sua conta de administrador, segurança e preferências da

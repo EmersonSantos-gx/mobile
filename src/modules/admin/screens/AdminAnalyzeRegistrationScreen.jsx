@@ -191,7 +191,7 @@ export default function AdminAnalyzeRegistrationScreen({ navigation, route }) {
             <Text style={styles.backText}>Usuários</Text>
           </TouchableOpacity>
 
-          <Text style={styles.kicker}>07 · ANALISAR CADASTRO</Text>
+          
           <Text style={styles.title}>Revisar solicitação</Text>
           <Text style={styles.subtitle}>
             Defina o perfil de acesso e vincule as unidades permitidas.

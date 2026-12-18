@@ -12,33 +12,67 @@ import {
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
+import * as FileSystem from 'expo-file-system';
 import { profileService } from '../services/profileService';
 import BottomTabBar from '../../../shared/components/BottomTabBar';
 import ScreenHeader from '../../../shared/components/ScreenHeader';
 import { useAppAlert } from '../../../shared/context/AlertContext';
 
+async function persistAvatarLocally(uri) {
+  if (!uri) return null;
+  if (/^https?:\/\//i.test(uri)) return uri;
+  if (!FileSystem.documentDirectory) return uri;
+
+  try {
+    const extMatch = String(uri).match(/\.(png|jpe?g|webp)(\?.*)?$/i);
+    const ext = extMatch ? extMatch[1].toLowerCase() : 'jpg';
+    const dest = `${FileSystem.documentDirectory}profile_avatar_${Date.now()}.${ext}`;
+    await FileSystem.copyAsync({ from: uri, to: dest });
+    return dest;
+  } catch {
+    return uri;
+  }
+}
+
 export default function EditProfileScreen({ navigation, route }) {
   const { showAlert } = useAppAlert();
 
   const currentEstablishment = route?.params?.establishment || {
-    id: '1',
-    name: 'Dev & Code',
-    conformity: 86,
+    id: null,
+    name: 'Nenhuma unidade selecionada',
+    conformity: 0,
   };
 
-  const [fullName, setFullName] = useState('Rafael Duarte');
-  const [roleTitle, setRoleTitle] = useState('Consultor sanitário');
-  const [expertiseArea, setExpertiseArea] = useState('Segurança dos alimentos');
+  const [fullName, setFullName] = useState('');
+  const [roleTitle, setRoleTitle] = useState('');
+  const [expertiseArea, setExpertiseArea] = useState('');
   const [avatarUri, setAvatarUri] = useState(null);
 
   useEffect(() => {
-    profileService.getProfile().then((data) => {
-      setFullName(data.fullName);
-      setRoleTitle(data.roleTitle);
-      setExpertiseArea(data.expertiseArea);
-      setAvatarUri(data.avatarUri);
-    });
+    let active = true;
+
+    profileService
+      .getProfile()
+      .then((data) => {
+        if (!active || !data) return;
+        setFullName(data.fullName || '');
+        setRoleTitle(data.roleTitle || '');
+        setExpertiseArea(data.expertiseArea || '');
+        setAvatarUri(data.avatarUri || data.avatar_url || null);
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
   }, []);
+
+  function handleChangePhoto() {
+    profileService.openPhotoOptions(async (uri) => {
+      const finalUri = uri ? await persistAvatarLocally(uri) : null;
+      setAvatarUri(finalUri);
+    }, Boolean(avatarUri));
+  }
 
   async function handleSave() {
     if (!fullName.trim()) {
@@ -51,21 +85,36 @@ export default function EditProfileScreen({ navigation, route }) {
       return;
     }
 
-    await profileService.saveProfile({
-      fullName: fullName.trim(),
-      roleTitle: roleTitle.trim(),
-      expertiseArea: expertiseArea.trim(),
-      avatarUri,
-    });
+    try {
+      const finalAvatar = avatarUri
+        ? await persistAvatarLocally(avatarUri)
+        : null;
 
-    showAlert({
-      type: 'success',
-      title: 'Perfil salvo',
-      message: `As informações de **${fullName.trim()}** foram atualizadas com sucesso.`,
-      primaryText: 'Voltar ao perfil',
-      onPrimary: () => navigation.goBack(),
-      secondaryText: 'Continuar editando',
-    });
+      await profileService.saveProfile({
+        fullName: fullName.trim(),
+        roleTitle: roleTitle.trim(),
+        expertiseArea: expertiseArea.trim(),
+        avatarUri: finalAvatar,
+      });
+
+      setAvatarUri(finalAvatar);
+
+      showAlert({
+        type: 'success',
+        title: 'Perfil salvo',
+        message: `As informações de **${fullName.trim()}** foram atualizadas com sucesso.`,
+        primaryText: 'Voltar ao perfil',
+        onPrimary: () => navigation.goBack(),
+        secondaryText: 'Continuar editando',
+      });
+    } catch {
+      showAlert({
+        type: 'error',
+        title: 'Erro ao salvar',
+        message: 'Não foi possível atualizar seu perfil agora.',
+        primaryText: 'OK',
+      });
+    }
   }
 
   return (
@@ -93,15 +142,15 @@ export default function EditProfileScreen({ navigation, route }) {
             <TouchableOpacity
               style={styles.avatarWrap}
               activeOpacity={0.8}
-              onPress={() =>
-                profileService.openPhotoOptions(
-                  setAvatarUri,
-                  Boolean(avatarUri)
-                )
-              }
+              onPress={handleChangePhoto}
             >
               {avatarUri ? (
-                <Image source={{ uri: avatarUri }} style={styles.avatar} />
+                <Image
+                  key={avatarUri}
+                  source={{ uri: avatarUri }}
+                  style={styles.avatar}
+                  onError={() => setAvatarUri(null)}
+                />
               ) : (
                 <View style={styles.avatarFallback}>
                   <Ionicons name="camera-outline" size={28} color="#D4B05E" />
@@ -115,6 +164,7 @@ export default function EditProfileScreen({ navigation, route }) {
               style={styles.input}
               value={fullName}
               onChangeText={setFullName}
+              placeholder="Seu nome completo"
               placeholderTextColor="#6C7D82"
             />
 
@@ -123,6 +173,7 @@ export default function EditProfileScreen({ navigation, route }) {
               style={styles.input}
               value={roleTitle}
               onChangeText={setRoleTitle}
+              placeholder="Ex.: Consultor sanitário"
               placeholderTextColor="#6C7D82"
             />
 
@@ -131,6 +182,7 @@ export default function EditProfileScreen({ navigation, route }) {
               style={styles.input}
               value={expertiseArea}
               onChangeText={setExpertiseArea}
+              placeholder="Ex.: Segurança dos alimentos"
               placeholderTextColor="#6C7D82"
             />
 
@@ -149,6 +201,7 @@ export default function EditProfileScreen({ navigation, route }) {
         navigation={navigation}
         activeRoute="Profile"
         establishment={currentEstablishment}
+        userAvatarUri={avatarUri}
       />
     </View>
   );

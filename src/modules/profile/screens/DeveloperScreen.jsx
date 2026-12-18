@@ -13,7 +13,6 @@ import {
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import BottomTabBar from '../../../shared/components/BottomTabBar';
-import ScreenHeader from '../../../shared/components/ScreenHeader';
 
 const DEVELOPER_INFO = {
   brand: 'GxDev',
@@ -27,9 +26,9 @@ const DEVELOPER_INFO = {
 
 export default function DeveloperScreen({ navigation, route }) {
   const currentEstablishment = route?.params?.establishment || {
-    id: '1',
-    name: 'Dev & Code',
-    conformity: 86,
+    id: null,
+    name: 'Nenhuma unidade selecionada',
+    conformity: 0,
   };
 
   async function handleOpenLink(url, fallbackTitle) {
@@ -54,11 +53,51 @@ export default function DeveloperScreen({ navigation, route }) {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        <ScreenHeader
-          navigation={navigation}
-          title="Desenvolvedor"
-          subtitle="Créditos e canais de contato"
-        />
+        {/* Cabeçalho com botão ←, título centralizado e logo N */}
+        <View style={styles.header}>
+          <Image
+            source={require('../../../../assets/Gravura_2.png')}
+            style={styles.topGraphic}
+            resizeMode="contain"
+          />
+
+          <View style={styles.topBar}>
+            <TouchableOpacity
+              style={styles.backButton}
+              activeOpacity={0.75}
+              onPress={() => {
+                if (navigation?.canGoBack?.()) {
+                  navigation.goBack();
+                } else {
+                  navigation.navigate('Profile', {
+                    establishment: currentEstablishment,
+                  });
+                }
+              }}
+            >
+              <Ionicons name="arrow-back" size={20} color="#FAF8F3" />
+            </TouchableOpacity>
+
+            <Text
+              style={styles.headerTitle}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.85}
+            >
+              Desenvolvedor
+            </Text>
+
+            <Image
+              source={require('../../../../assets/Nutrysanicon.png')}
+              style={styles.headerLogoIcon}
+              resizeMode="contain"
+            />
+          </View>
+
+          <Text style={styles.headerSubtitle}>
+            Créditos e canais de contato
+          </Text>
+        </View>
 
         <View style={styles.body}>
           <View style={styles.creditCard}>
@@ -153,6 +192,54 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingBottom: 24,
+  },
+  header: {
+    backgroundColor: '#0B343E',
+    paddingHorizontal: 22,
+    paddingTop: Platform.OS === 'ios' ? 56 : 44,
+    paddingBottom: 56,
+    overflow: 'hidden',
+  },
+  topGraphic: {
+    position: 'absolute',
+    top: -10,
+    right: -20,
+    width: 180,
+    height: 190,
+    opacity: 0.2,
+  },
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    minHeight: 42,
+  },
+  backButton: {
+    width: 42,
+    height: 42,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerLogoIcon: {
+    width: 42,
+    height: 42,
+  },
+  headerTitle: {
+    flex: 1,
+    textAlign: 'center',
+    fontSize: 22,
+    fontWeight: 'bold',
+    color: '#FAF8F3',
+    fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
+    paddingHorizontal: 8,
+  },
+  headerSubtitle: {
+    textAlign: 'center',
+    fontSize: 13,
+    color: '#C7D5D9',
+    marginTop: 8,
   },
   body: {
     paddingHorizontal: 22,
