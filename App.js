@@ -4,6 +4,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import Routes from './src/routes';
 import { AlertProvider } from './src/shared/context/AlertContext';
+import { EstablishmentProvider } from './src/shared/context/EstablishmentContext';
 import { startOfflineAutoSync } from './src/services/offlineSyncService';
 import OfflineSyncBanner from './src/shared/components/OfflineSyncBanner';
 import {
@@ -31,10 +32,12 @@ export default function App() {
     <GestureHandlerRootView style={styles.root}>
       <SafeAreaProvider>
         <AlertProvider>
-          <View style={styles.root}>
-            <Routes />
-            <OfflineSyncBanner />
-          </View>
+          <EstablishmentProvider>
+            <View style={styles.root}>
+              <Routes />
+              <OfflineSyncBanner />
+            </View>
+          </EstablishmentProvider>
         </AlertProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

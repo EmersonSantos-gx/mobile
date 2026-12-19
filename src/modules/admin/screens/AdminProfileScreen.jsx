@@ -7,13 +7,15 @@ import {
   StyleSheet,
   Platform,
   Switch,
-  Alert,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import api from '../../../services/api';
+import { sessionService } from '../../../services/sessionService';
+import { profileService } from '../../profile/services/profileService';
 import AdminBottomTabBar from '../../../shared/components/AdminBottomTabBar';
+import { useAppAlert } from '../../../shared/context/AlertContext';
+import { useEstablishment } from '../../../shared/context/EstablishmentContext';
 
 function getInitials(name = '') {
   return name
@@ -25,6 +27,9 @@ function getInitials(name = '') {
 }
 
 export default function AdminProfileScreen({ navigation, route }) {
+  const { showAlert } = useAppAlert();
+  const { clearSelectedEstablishment } = useEstablishment();
+
   const adminUser = route?.params?.user || {
     name: 'Administrador',
     email: 'admin@nutrysan.com.br',
@@ -36,25 +41,25 @@ export default function AdminProfileScreen({ navigation, route }) {
   const [autoSyncReports, setAutoSyncReports] = useState(true);
 
   function handleLogout() {
-    Alert.alert('Encerrar sessão', 'Deseja sair da conta administrativa?', [
-      { text: 'Cancelar', style: 'cancel' },
-      {
-        text: 'Sair',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await AsyncStorage.multiRemove(['@nutrysan:token', '@nutrysan:user']);
-            delete api.defaults.headers.common.Authorization;
-          } catch {
-            // ignora erro de limpeza local
-          }
+    showAlert({
+      type: 'warning',
+      title: 'Encerrar sessão',
+      message: 'Deseja sair da conta administrativa do **Nutrysan**?',
+      primaryText: 'Sair da conta',
+      onPrimary: async () => {
+        try {
+          await sessionService.clearSession();
+          await profileService.clearProfile();
+        } finally {
+          await clearSelectedEstablishment();
           navigation.reset({
             index: 0,
             routes: [{ name: 'Login' }],
           });
-        },
+        }
       },
-    ]);
+      secondaryText: 'Cancelar',
+    });
   }
 
   return (
@@ -68,7 +73,6 @@ export default function AdminProfileScreen({ navigation, route }) {
       >
         {/* Cabeçalho */}
         <View style={styles.header}>
-          
           <Text style={styles.title}>Conta e configurações</Text>
           <Text style={styles.subtitle}>
             Gerencie sua conta de administrador, segurança e preferências da

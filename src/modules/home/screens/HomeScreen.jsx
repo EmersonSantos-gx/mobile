@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useMemo, useRef } from 'react';
 import {
   View,
   Text,
@@ -12,10 +12,10 @@ import {
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons, Feather } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import api from '../../../services/api';
 import { profileService } from '../../profile/services/profileService';
 import BottomTabBar from '../../../shared/components/BottomTabBar';
+import { useEstablishment } from '../../../shared/context/EstablishmentContext';
 
 const { width } = Dimensions.get('window');
 
@@ -31,14 +31,18 @@ function formatTodayHeader() {
 }
 
 export default function HomeScreen({ navigation, route }) {
+  const {
+    selectedEstablishment: selectedEst,
+    selectEstablishment,
+    syncEstablishments,
+  } = useEstablishment();
+
   const [userName, setUserName] = useState('');
   const [userAvatarUri, setUserAvatarUri] = useState(null);
   const [establishments, setEstablishments] = useState([]);
-  const [selectedEst, setSelectedEst] = useState(
-    route?.params?.selectedEstablishment || null
-  );
   const [unreadNotifications, setUnreadNotifications] = useState(0);
 
+  const lastRouteEstIdRef = useRef(null);
   const todayLabel = useMemo(() => formatTodayHeader(), []);
 
   useFocusEffect(
@@ -46,12 +50,20 @@ export default function HomeScreen({ navigation, route }) {
       let active = true;
 
       async function loadHomeData() {
+        const routeEst = route?.params?.selectedEstablishment || null;
+        const routeEstId = routeEst?.id ? String(routeEst.id) : null;
+
+        if (routeEstId && routeEstId !== lastRouteEstIdRef.current) {
+          lastRouteEstIdRef.current = routeEstId;
+          selectEstablishment(routeEst);
+        }
+
         try {
           const profile = await profileService.getProfile();
           if (active && profile) {
             const firstName = (profile.fullName || '').trim().split(' ')[0];
             setUserName(firstName || '');
-            setUserAvatarUri(profile.avatarUri || null);
+            setUserAvatarUri(profile.avatarUri || profile.avatar_url || null);
           }
         } catch {
           // segue sem bloquear a tela
@@ -63,24 +75,7 @@ export default function HomeScreen({ navigation, route }) {
           if (!active) return;
 
           setEstablishments(list);
-
-          if (route?.params?.selectedEstablishment?.id) {
-            const match = list.find(
-              (item) =>
-                String(item.id) ===
-                String(route.params.selectedEstablishment.id)
-            );
-            setSelectedEst(match || route.params.selectedEstablishment);
-          } else if (list.length > 0) {
-            setSelectedEst((prev) => {
-              if (prev?.id && list.some((e) => String(e.id) === String(prev.id))) {
-                return list.find((e) => String(e.id) === String(prev.id));
-              }
-              return list[0];
-            });
-          } else {
-            setSelectedEst(null);
-          }
+          await syncEstablishments(list);
         } catch {
           if (active) {
             setEstablishments([]);
@@ -105,7 +100,11 @@ export default function HomeScreen({ navigation, route }) {
       return () => {
         active = false;
       };
-    }, [route?.params?.selectedEstablishment])
+    }, [
+      route?.params?.selectedEstablishment,
+      selectEstablishment,
+      syncEstablishments,
+    ])
   );
 
   const currentEstablishment = selectedEst

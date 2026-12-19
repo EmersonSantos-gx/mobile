@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -8,203 +8,304 @@ import {
   ScrollView,
   Dimensions,
   Platform,
-  Animated,
-  Easing,
-  Pressable,
   ActivityIndicator,
+  RefreshControl,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import api from '../../../services/api';
+import { plansService } from '../../plans/services/plansService';
+import BottomTabBar from '../../../shared/components/BottomTabBar';
+import { useEstablishment } from '../../../shared/context/EstablishmentContext';
 
-const { width, height } = Dimensions.get('window');
+const { width } = Dimensions.get('window');
+const READ_STORAGE_KEY = '@nutrysan:read_notifications';
 
-function formatDateGroup(dateStr) {
-  if (!dateStr) return 'Recentes';
-  const date = new Date(dateStr);
-  if (Number.isNaN(date.getTime())) return 'Recentes';
+function toYMD(dateObj) {
+  const y = dateObj.getFullYear();
+  const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+  const d = String(dateObj.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
 
+function diffDaysFromToday(ymd) {
+  if (!ymd) return null;
+  const parts = String(ymd).slice(0, 10).split('-');
+  if (parts.length !== 3) return null;
+  const target = new Date(
+    Number(parts[0]),
+    Number(parts[1]) - 1,
+    Number(parts[2])
+  );
   const now = new Date();
-  const isToday =
-    date.getDate() === now.getDate() &&
-    date.getMonth() === now.getMonth() &&
-    date.getFullYear() === now.getFullYear();
-
-  const yesterday = new Date(now);
-  yesterday.setDate(now.getDate() - 1);
-  const isYesterday =
-    date.getDate() === yesterday.getDate() &&
-    date.getMonth() === yesterday.getMonth() &&
-    date.getFullYear() === yesterday.getFullYear();
-
-  const day = date.getDate();
-  const month = date.toLocaleDateString('pt-BR', { month: 'short' });
-  if (isToday) return `Hoje, ${day} ${month}`;
-  if (isYesterday) return `Ontem, ${day} ${month}`;
-  return `${day} ${month}`;
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  return Math.round((target - today) / 86400000);
 }
 
-function formatHour(dateStr) {
-  if (!dateStr) return '';
-  const date = new Date(dateStr);
-  if (Number.isNaN(date.getTime())) return '';
-  return `${String(date.getHours()).padStart(2, '0')}h${String(
-    date.getMinutes()
-  ).padStart(2, '0')}`;
+function formatDateBr(ymd) {
+  if (!ymd) return '';
+  const parts = String(ymd).slice(0, 10).split('-');
+  if (parts.length !== 3) return ymd;
+  const meses = [
+    'jan',
+    'fev',
+    'mar',
+    'abr',
+    'mai',
+    'jun',
+    'jul',
+    'ago',
+    'set',
+    'out',
+    'nov',
+    'dez',
+  ];
+  return `${parts[2]} ${meses[Number(parts[1]) - 1] || parts[1]}`;
 }
 
-function mapNotificationFromApi(raw) {
-  const category = raw.category || 'Aviso';
-  const categoryType =
-    raw.category_type ||
-    (category.toLowerCase().includes('inspe')
-      ? 'warning'
-      : category.toLowerCase().includes('plano')
-      ? 'warning'
-      : 'success');
-
-  const icon =
-    categoryType === 'warning'
-      ? 'alert-circle-outline'
-      : category.toLowerCase().includes('inspe')
-      ? 'clipboard-outline'
-      : 'notifications-outline';
-
-  return {
-    id: String(raw.id),
-    establishment_id: raw.establishment_id,
-    group: formatDateGroup(raw.created_at),
-    category,
-    categoryType,
-    icon,
-    time: formatHour(raw.created_at),
-    unread: Number(raw.is_read) === 0,
-    title: raw.title || 'Notificação',
-    description: raw.description || '',
-    actionLabel: raw.action_label || 'Abrir detalhes',
-  };
+function getGroupLabel(diff) {
+  if (diff === null) return 'Avisos recentes';
+  if (diff < 0) return 'Atenção · Pendentes';
+  if (diff === 0) return 'Hoje';
+  if (diff === 1) return 'Amanhã';
+  return 'Próximos dias';
 }
 
 export default function NotificationsScreen({ navigation, route }) {
-  const [filter, setFilter] = useState('all'); // 'all' | 'unread'
+  const { selectedEstablishment } = useEstablishment();
+
+  const establishment =
+    (selectedEstablishment?.id && selectedEstablishment) ||
+    (route?.params?.establishment?.id && route.params.establishment) || {
+      id: null,
+      name: 'Todas as unidades',
+      conformity: 0,
+    };
+
+  const [filter, setFilter] = useState('all');
   const [notifications, setNotifications] = useState([]);
+  const [readIds, setReadIds] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
 
-  const establishment = route?.params?.establishment || {
-    id: null,
-    name: 'Todas as unidades',
-    conformity: 0,
-  };
-
-  const slideY = useRef(new Animated.Value(-height)).current;
-  const backdropOpacity = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    Animated.parallel([
-      Animated.timing(backdropOpacity, {
-        toValue: 1,
-        duration: 220,
-        useNativeDriver: true,
-      }),
-      Animated.timing(slideY, {
-        toValue: 0,
-        duration: 280,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }),
-    ]).start();
-  }, [backdropOpacity, slideY]);
-
-  const loadNotifications = useCallback(async () => {
+  const loadNotifications = useCallback(async (isRefresh = false) => {
     try {
-      setLoading(true);
-      const { data } = await api.get('/notifications');
-      const list = Array.isArray(data) ? data.map(mapNotificationFromApi) : [];
-      setNotifications(list);
+      if (isRefresh) setRefreshing(true);
+      else setLoading(true);
+
+      const storedReadRaw = await AsyncStorage.getItem(READ_STORAGE_KEY);
+      const storedRead = storedReadRaw ? JSON.parse(storedReadRaw) : [];
+      const readSet = new Set(Array.isArray(storedRead) ? storedRead : []);
+      setReadIds(Array.from(readSet));
+
+      const [consultRes, plansRes, serverRes] = await Promise.allSettled([
+        plansService.listConsultations(),
+        plansService.listPendingActions(),
+        api.get('/notifications'),
+      ]);
+
+      const items = [];
+      const todayYmd = toYMD(new Date());
+
+      // 1. Consultorias agendadas (hoje e próximos 7 dias)
+      const consultations =
+        consultRes.status === 'fulfilled' && Array.isArray(consultRes.value)
+          ? consultRes.value
+          : [];
+
+      consultations.forEach((c) => {
+        const status = String(c?.status || '').toUpperCase();
+        if (status === 'CANCELED' || status === 'COMPLETED') return;
+
+        const rawDate = String(c?.date || c?.consultation_date || '').slice(
+          0,
+          10
+        );
+        const diff = diffDaysFromToday(rawDate);
+        if (diff === null || diff < 0 || diff > 7) return;
+
+        const timeLabel = String(c?.startTime || c?.start_time || '09:00').slice(
+          0,
+          5
+        );
+        const unitName =
+          c?.establishmentName || c?.establishment_name || 'Unidade';
+        const modality =
+          String(c?.modality || '').toUpperCase() === 'ONLINE'
+            ? 'Online'
+            : 'Presencial';
+        const id = `consult-${c.id}-${rawDate}`;
+
+        items.push({
+          id,
+          sortOrder: diff * 100,
+          group: getGroupLabel(diff),
+          category: 'Agenda · Consultoria',
+          categoryType: diff === 0 ? 'warning' : 'success',
+          icon: 'calendar-outline',
+          time: diff === 0 ? timeLabel : `${formatDateBr(rawDate)} · ${timeLabel}`,
+          unread: !readSet.has(id),
+          title: c?.title || 'Consultoria agendada',
+          description: `${unitName} · ${modality}${
+            c?.reminder ? ` · Lembrete: ${c.reminder}` : ''
+          }`,
+          actionLabel: 'Abrir agenda',
+          targetRoute: 'PlansSchedule',
+        });
+      });
+
+      // 2. Ações pendentes (atrasadas, vencendo hoje ou nos próximos 3 dias)
+      const plans =
+        plansRes.status === 'fulfilled' && Array.isArray(plansRes.value)
+          ? plansRes.value
+          : [];
+
+      plans.forEach((p) => {
+        const status = String(p?.status || '').toUpperCase();
+        if (
+          status === 'RESOLVED' ||
+          status === 'COMPLETED' ||
+          status === 'DONE'
+        ) {
+          return;
+        }
+
+        const rawDate = String(
+          p?.due_date || p?.dueDate || p?.deadline || ''
+        ).slice(0, 10);
+        const diff = diffDaysFromToday(rawDate);
+        if (diff !== null && diff > 3) return;
+
+        const id = `plan-${p.id}-${rawDate || todayYmd}`;
+        const deadlineText =
+          diff === null
+            ? 'Sem prazo'
+            : diff < 0
+            ? `Vencida (${formatDateBr(rawDate)})`
+            : diff === 0
+            ? 'Vence hoje'
+            : `Vence em ${formatDateBr(rawDate)}`;
+
+        items.push({
+          id,
+          sortOrder: diff === null ? 500 : diff * 100 + 10,
+          group: getGroupLabel(diff),
+          category: 'Plano de ação',
+          categoryType: diff !== null && diff <= 0 ? 'warning' : 'neutral',
+          icon: 'time-outline',
+          time: deadlineText,
+          unread: !readSet.has(id),
+          title: p?.title || 'Ação pendente',
+          description:
+            p?.description ||
+            p?.sector ||
+            'Confira esta medida prevista no plano sanitário.',
+          actionLabel: 'Ver pendências',
+          targetRoute: 'PendingActions',
+        });
+      });
+
+      // 3. Notificações vindas do servidor (se houver rota /notifications)
+      const serverData =
+        serverRes.status === 'fulfilled' ? serverRes.value?.data : null;
+      const serverList = Array.isArray(serverData)
+        ? serverData
+        : Array.isArray(serverData?.notifications)
+        ? serverData.notifications
+        : [];
+
+      serverList.forEach((n) => {
+        const id = `srv-${n.id}`;
+        items.push({
+          id,
+          sortOrder: 900,
+          group: 'Avisos do sistema',
+          category: n?.category || 'Nutrysan',
+          categoryType: 'neutral',
+          icon: 'notifications-outline',
+          time: n?.created_at ? formatDateBr(n.created_at) : 'Recente',
+          unread: !n?.is_read && !readSet.has(id),
+          title: n?.title || 'Atualização',
+          description: n?.message || n?.body || '',
+          actionLabel: 'Visualizar',
+          targetRoute: 'Inspections',
+        });
+      });
+
+      items.sort((a, b) => a.sortOrder - b.sortOrder);
+      setNotifications(items);
     } catch {
       setNotifications([]);
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, []);
 
   useFocusEffect(
     useCallback(() => {
-      loadNotifications();
+      loadNotifications(false);
     }, [loadNotifications])
   );
 
-  function handleCloseDrawer(callbackAfterClose) {
-    Animated.parallel([
-      Animated.timing(backdropOpacity, {
-        toValue: 0,
-        duration: 200,
-        useNativeDriver: true,
-      }),
-      Animated.timing(slideY, {
-        toValue: -height,
-        duration: 240,
-        easing: Easing.in(Easing.cubic),
-        useNativeDriver: true,
-      }),
-    ]).start(() => {
-      navigation.goBack();
-      if (typeof callbackAfterClose === 'function') {
-        callbackAfterClose();
+  const unreadCount = useMemo(
+    () => notifications.filter((item) => item.unread).length,
+    [notifications]
+  );
+
+  const filteredNotifications = useMemo(
+    () =>
+      filter === 'unread'
+        ? notifications.filter((item) => item.unread)
+        : notifications,
+    [filter, notifications]
+  );
+
+  const groupedSections = useMemo(() => {
+    return filteredNotifications.reduce((acc, item) => {
+      const existing = acc.find((section) => section.title === item.group);
+      if (existing) {
+        existing.items.push(item);
+      } else {
+        acc.push({ title: item.group, items: [item] });
       }
-    });
+      return acc;
+    }, []);
+  }, [filteredNotifications]);
+
+  async function persistReadIds(nextIds) {
+    setReadIds(nextIds);
+    try {
+      await AsyncStorage.setItem(READ_STORAGE_KEY, JSON.stringify(nextIds));
+    } catch {
+      // ignora erro de cache local
+    }
   }
 
-  const unreadCount = notifications.filter((item) => item.unread).length;
-
-  const filteredNotifications =
-    filter === 'unread'
-      ? notifications.filter((item) => item.unread)
-      : notifications;
-
-  const groupedSections = filteredNotifications.reduce((acc, item) => {
-    const existing = acc.find((section) => section.title === item.group);
-    if (existing) {
-      existing.items.push(item);
-    } else {
-      acc.push({ title: item.group, items: [item] });
-    }
-    return acc;
-  }, []);
-
   async function handleMarkAllAsRead() {
+    const allIds = Array.from(
+      new Set([...readIds, ...notifications.map((n) => n.id)])
+    );
+    await persistReadIds(allIds);
     setNotifications((prev) =>
       prev.map((item) => ({ ...item, unread: false }))
     );
-    try {
-      await api.patch('/notifications/read-all');
-    } catch {
-      // mantém estado local atualizado
-    }
   }
 
   async function handleOpenNotification(item) {
-    setNotifications((prev) =>
-      prev.map((n) => (n.id === item.id ? { ...n, unread: false } : n))
-    );
-
-    try {
-      await api.patch(`/notifications/${item.id}/read`);
-    } catch {
-      // segue navegação normalmente
+    if (item.unread) {
+      const nextIds = Array.from(new Set([...readIds, item.id]));
+      await persistReadIds(nextIds);
+      setNotifications((prev) =>
+        prev.map((n) => (n.id === item.id ? { ...n, unread: false } : n))
+      );
     }
 
-    const cat = (item.category || '').toLowerCase();
-    handleCloseDrawer(() => {
-      if (cat.includes('plano')) {
-        navigation.navigate('PendingActions', { establishment });
-      } else if (cat.includes('inspe')) {
-        navigation.navigate('InspectionPreparation', { establishment });
-      } else if (cat.includes('doc')) {
-        navigation.navigate('Documents', { establishment });
-      }
-    });
+    if (item.targetRoute) {
+      navigation.navigate(item.targetRoute, { establishment });
+    }
   }
 
   function getCategoryColors(type) {
@@ -218,237 +319,220 @@ export default function NotificationsScreen({ navigation, route }) {
   }
 
   return (
-    <View style={styles.overlayRoot}>
+    <View style={styles.root}>
       <StatusBar style="light" backgroundColor="#0B343E" />
 
-      <Animated.View style={[styles.backdrop, { opacity: backdropOpacity }]}>
-        <Pressable style={styles.flex} onPress={() => handleCloseDrawer()} />
-      </Animated.View>
-
-      <Animated.View
-        style={[styles.drawerSheet, { transform: [{ translateY: slideY }] }]}
+      <ScrollView
+        style={styles.scrollView}
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => loadNotifications(true)}
+            tintColor="#1E6B5C"
+            colors={['#1E6B5C']}
+          />
+        }
       >
-        <ScrollView
-          style={styles.scrollView}
-          contentContainerStyle={styles.scrollContent}
-          showsVerticalScrollIndicator={false}
-        >
-          <View style={styles.headerBackground}>
-            <Image
-              source={require('../../../../assets/Gravura_2.png')}
-              style={styles.topGraphic}
-              resizeMode="contain"
-            />
+        {/* Cabeçalho escuro */}
+        <View style={styles.headerBackground}>
+          <Image
+            source={require('../../../../assets/Gravura_2.png')}
+            style={styles.topGraphic}
+            resizeMode="contain"
+          />
 
-            <View style={styles.topHeaderRow}>
-              <Image
-                source={require('../../../../assets/Nutrysanicon.png')}
-                style={styles.headerLogo}
-                resizeMode="contain"
-              />
+          <Image
+            source={require('../../../../assets/Nutrysanicon.png')}
+            style={styles.headerLogo}
+            resizeMode="contain"
+          />
 
-              <TouchableOpacity
-                style={styles.closePill}
-                onPress={() => handleCloseDrawer()}
-                activeOpacity={0.75}
+          <TouchableOpacity
+            style={styles.backRow}
+            onPress={() => navigation.goBack()}
+            activeOpacity={0.7}
+          >
+            <Ionicons name="arrow-back" size={18} color="#D4B05E" />
+            <Text style={styles.backText}>Voltar</Text>
+          </TouchableOpacity>
+
+          <Text style={styles.title}>Notificações</Text>
+          <Text style={styles.subtitle}>
+            Agenda e pendências · {establishment.name}
+          </Text>
+        </View>
+
+        {/* Corpo principal */}
+        <View style={styles.body}>
+          <View style={styles.filterContainer}>
+            <TouchableOpacity
+              style={[
+                styles.filterTab,
+                filter === 'all' && styles.filterTabActive,
+              ]}
+              onPress={() => setFilter('all')}
+              activeOpacity={0.8}
+            >
+              <Text
+                style={[
+                  styles.filterText,
+                  filter === 'all' && styles.filterTextActive,
+                ]}
               >
-                <Ionicons name="chevron-up" size={18} color="#D4B05E" />
-                <Text style={styles.closePillText}>Fechar</Text>
-              </TouchableOpacity>
-            </View>
+                Todas ({notifications.length})
+              </Text>
+            </TouchableOpacity>
 
-            <Text style={styles.title}>Notificações</Text>
-            <Text style={styles.subtitle}>
-              Estabelecimento · {establishment.name}
-            </Text>
+            <TouchableOpacity
+              style={[
+                styles.filterTab,
+                filter === 'unread' && styles.filterTabActive,
+              ]}
+              onPress={() => setFilter('unread')}
+              activeOpacity={0.8}
+            >
+              <Text
+                style={[
+                  styles.filterText,
+                  filter === 'unread' && styles.filterTextActive,
+                ]}
+              >
+                Não lidas ({unreadCount})
+              </Text>
+            </TouchableOpacity>
           </View>
 
-          <View style={styles.body}>
-            <View style={styles.filterContainer}>
-              <TouchableOpacity
-                style={[
-                  styles.filterTab,
-                  filter === 'all' && styles.filterTabActive,
-                ]}
-                onPress={() => setFilter('all')}
-                activeOpacity={0.8}
-              >
-                <Text
-                  style={[
-                    styles.filterText,
-                    filter === 'all' && styles.filterTextActive,
-                  ]}
-                >
-                  Todas ({notifications.length})
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[
-                  styles.filterTab,
-                  filter === 'unread' && styles.filterTabActive,
-                ]}
-                onPress={() => setFilter('unread')}
-                activeOpacity={0.8}
-              >
-                <Text
-                  style={[
-                    styles.filterText,
-                    filter === 'unread' && styles.filterTextActive,
-                  ]}
-                >
-                  Não lidas ({unreadCount})
-                </Text>
-              </TouchableOpacity>
+          {loading ? (
+            <View style={styles.loadingBox}>
+              <ActivityIndicator size="large" color="#1E6B5C" />
+              <Text style={styles.loadingText}>
+                Verificando agenda e pendências...
+              </Text>
             </View>
-
-            {loading ? (
-              <ActivityIndicator
-                size="small"
+          ) : groupedSections.length === 0 ? (
+            <View style={styles.emptyState}>
+              <Ionicons
+                name="checkmark-circle-outline"
+                size={44}
                 color="#1E6B5C"
-                style={{ marginVertical: 32 }}
               />
-            ) : groupedSections.length === 0 ? (
-              <View style={styles.emptyState}>
-                <Ionicons
-                  name="checkmark-circle-outline"
-                  size={42}
-                  color="#1E6B5C"
-                />
-                <Text style={styles.emptyTitle}>Tudo em dia!</Text>
-                <Text style={styles.emptySubtitle}>
-                  Você não possui notificações no momento.
-                </Text>
-              </View>
-            ) : (
-              groupedSections.map((section, sectionIndex) => (
-                <View key={section.title} style={styles.section}>
-                  <View style={styles.sectionHeader}>
-                    <Text style={styles.sectionTitle}>{section.title}</Text>
+              <Text style={styles.emptyTitle}>Tudo em dia!</Text>
+              <Text style={styles.emptySubtitle}>
+                {filter === 'unread'
+                  ? 'Você não possui notificações não lidas no momento.'
+                  : 'Nenhuma consultoria próxima ou pendência urgente encontrada.'}
+              </Text>
+            </View>
+          ) : (
+            groupedSections.map((section, sectionIndex) => (
+              <View key={section.title} style={styles.section}>
+                <View style={styles.sectionHeader}>
+                  <Text style={styles.sectionTitle}>{section.title}</Text>
 
-                    {sectionIndex === 0 && unreadCount > 0 && (
-                      <TouchableOpacity
-                        onPress={handleMarkAllAsRead}
-                        activeOpacity={0.7}
-                      >
-                        <Text style={styles.markAllText}>
-                          Marcar todas como lidas
-                        </Text>
-                      </TouchableOpacity>
-                    )}
-                  </View>
+                  {sectionIndex === 0 && unreadCount > 0 && (
+                    <TouchableOpacity
+                      onPress={handleMarkAllAsRead}
+                      activeOpacity={0.7}
+                    >
+                      <Text style={styles.markAllText}>
+                        Marcar todas como lidas
+                      </Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
 
-                  {section.items.map((item) => {
-                    const colors = getCategoryColors(item.categoryType);
+                {section.items.map((item) => {
+                  const colors = getCategoryColors(item.categoryType);
 
-                    return (
-                      <TouchableOpacity
-                        key={item.id}
-                        style={styles.card}
-                        activeOpacity={0.85}
-                        onPress={() => handleOpenNotification(item)}
-                      >
-                        <View style={styles.cardTopRow}>
-                          <View style={styles.categoryRow}>
-                            <View
-                              style={[
-                                styles.iconBox,
-                                { backgroundColor: colors.bg },
-                              ]}
-                            >
-                              <Ionicons
-                                name={item.icon}
-                                size={18}
-                                color={colors.icon}
-                              />
-                            </View>
-                            <Text
-                              style={[
-                                styles.categoryLabel,
-                                { color: colors.text },
-                              ]}
-                            >
-                              {item.category}
-                            </Text>
+                  return (
+                    <TouchableOpacity
+                      key={item.id}
+                      style={styles.card}
+                      activeOpacity={0.85}
+                      onPress={() => handleOpenNotification(item)}
+                    >
+                      <View style={styles.cardTopRow}>
+                        <View style={styles.categoryRow}>
+                          <View
+                            style={[
+                              styles.iconBox,
+                              { backgroundColor: colors.bg },
+                            ]}
+                          >
+                            <Ionicons
+                              name={item.icon}
+                              size={18}
+                              color={colors.icon}
+                            />
                           </View>
-
-                          <View style={styles.timeRow}>
-                            <Text style={styles.timeText}>{item.time}</Text>
-                            {item.unread && <View style={styles.unreadDot} />}
-                          </View>
+                          <Text
+                            style={[
+                              styles.categoryLabel,
+                              { color: colors.text },
+                            ]}
+                          >
+                            {item.category}
+                          </Text>
                         </View>
 
-                        <Text style={styles.cardTitle}>{item.title}</Text>
+                        <View style={styles.timeRow}>
+                          <Text style={styles.timeText}>{item.time}</Text>
+                          {item.unread && <View style={styles.unreadDot} />}
+                        </View>
+                      </View>
+
+                      <Text style={styles.cardTitle}>{item.title}</Text>
+                      {Boolean(item.description) && (
                         <Text style={styles.cardDescription}>
                           {item.description}
                         </Text>
+                      )}
 
-                        <View style={styles.cardActionRow}>
-                          <Text style={styles.cardActionText}>
-                            {item.actionLabel}
-                          </Text>
-                          <Ionicons
-                            name="arrow-forward"
-                            size={18}
-                            color="#1E6B5C"
-                          />
-                        </View>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-              ))
-            )}
-          </View>
-        </ScrollView>
+                      <View style={styles.cardActionRow}>
+                        <Text style={styles.cardActionText}>
+                          {item.actionLabel}
+                        </Text>
+                        <Ionicons
+                          name="arrow-forward"
+                          size={18}
+                          color="#1E6B5C"
+                        />
+                      </View>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            ))
+          )}
+        </View>
+      </ScrollView>
 
-        <TouchableOpacity
-          style={styles.pullUpFooter}
-          onPress={() => handleCloseDrawer()}
-          activeOpacity={0.8}
-        >
-          <View style={styles.pullHandle} />
-          <Text style={styles.pullUpText}>Toque para voltar</Text>
-        </TouchableOpacity>
-      </Animated.View>
+      <BottomTabBar
+        navigation={navigation}
+        activeRoute="Home"
+        establishment={establishment}
+      />
     </View>
   );
 }
 const styles = StyleSheet.create({
-  overlayRoot: {
+  root: {
     flex: 1,
-    justifyContent: 'flex-start',
-  },
-  flex: {
-    flex: 1,
-  },
-  backdrop: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(11, 52, 62, 0.55)',
-  },
-  drawerSheet: {
-    height: height * 0.88,
     backgroundColor: '#FAF8F3',
-    borderBottomLeftRadius: 26,
-    borderBottomRightRadius: 26,
-    overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.22,
-    shadowRadius: 16,
-    elevation: 14,
   },
   scrollView: {
     flex: 1,
   },
   scrollContent: {
-    paddingBottom: 24,
+    paddingBottom: 28,
   },
   headerBackground: {
     backgroundColor: '#0B343E',
     paddingHorizontal: 22,
-    paddingTop: Platform.OS === 'ios' ? 54 : 42,
-    paddingBottom: 50,
+    paddingTop: Platform.OS === 'ios' ? 56 : 44,
+    paddingBottom: 52,
     overflow: 'hidden',
   },
   topGraphic: {
@@ -459,35 +543,28 @@ const styles = StyleSheet.create({
     height: 200,
     opacity: 0.2,
   },
-  topHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 14,
-  },
   headerLogo: {
-    width: 150,
-    height: 42,
+    width: 155,
+    height: 44,
+    marginBottom: 18,
   },
-  closePill: {
+  backRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    backgroundColor: 'rgba(255,255,255,0.1)',
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 20,
+    gap: 8,
+    marginBottom: 10,
+    alignSelf: 'flex-start',
   },
-  closePillText: {
-    fontSize: 13,
-    fontWeight: '600',
+  backText: {
+    fontSize: 15,
     color: '#FAF8F3',
+    fontWeight: '500',
   },
   title: {
-    fontSize: 30,
+    fontSize: 32,
     fontWeight: 'bold',
     color: '#FAF8F3',
-    marginBottom: 4,
+    marginBottom: 6,
   },
   subtitle: {
     fontSize: 14,
@@ -495,14 +572,14 @@ const styles = StyleSheet.create({
   },
   body: {
     paddingHorizontal: 22,
-    marginTop: -26,
+    marginTop: -28,
   },
   filterContainer: {
     flexDirection: 'row',
     backgroundColor: '#FFFFFF',
     borderRadius: 14,
     padding: 5,
-    marginBottom: 22,
+    marginBottom: 24,
     shadowColor: '#0B343E',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.08,
@@ -511,7 +588,7 @@ const styles = StyleSheet.create({
   },
   filterTab: {
     flex: 1,
-    height: 42,
+    height: 44,
     borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
@@ -527,17 +604,27 @@ const styles = StyleSheet.create({
   filterTextActive: {
     color: '#FAF8F3',
   },
+  loadingBox: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 48,
+    gap: 12,
+  },
+  loadingText: {
+    fontSize: 14,
+    color: '#5E6E73',
+  },
   section: {
-    marginBottom: 18,
+    marginBottom: 20,
   },
   sectionHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 10,
+    marginBottom: 12,
   },
   sectionTitle: {
-    fontSize: 16,
+    fontSize: 17,
     fontWeight: 'bold',
     color: '#0B343E',
   },
@@ -549,16 +636,21 @@ const styles = StyleSheet.create({
   card: {
     backgroundColor: '#FFFFFF',
     borderRadius: 18,
-    padding: 16,
-    marginBottom: 12,
+    padding: 18,
+    marginBottom: 14,
     borderWidth: 1,
     borderColor: '#ECECE6',
+    shadowColor: '#0B343E',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    elevation: 2,
   },
   cardTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 10,
+    marginBottom: 14,
   },
   categoryRow: {
     flexDirection: 'row',
@@ -592,16 +684,16 @@ const styles = StyleSheet.create({
     backgroundColor: '#1E6B5C',
   },
   cardTitle: {
-    fontSize: 17,
+    fontSize: 18,
     fontWeight: 'bold',
     color: '#0B343E',
-    marginBottom: 5,
+    marginBottom: 6,
   },
   cardDescription: {
     fontSize: 14,
     color: '#5E6E73',
     lineHeight: 20,
-    marginBottom: 14,
+    marginBottom: 16,
   },
   cardActionRow: {
     flexDirection: 'row',
@@ -609,14 +701,14 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   cardActionText: {
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: 'bold',
     color: '#1E6B5C',
   },
   emptyState: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 44,
+    paddingVertical: 48,
     paddingHorizontal: 24,
   },
   emptyTitle: {
@@ -630,25 +722,5 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#6C7D82',
     textAlign: 'center',
-  },
-  pullUpFooter: {
-    backgroundColor: '#FFFFFF',
-    borderTopWidth: 1,
-    borderTopColor: '#ECECE6',
-    paddingVertical: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 4,
-  },
-  pullHandle: {
-    width: 38,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: '#C9D2D5',
-  },
-  pullUpText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#5E6E73',
   },
 });

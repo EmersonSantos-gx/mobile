@@ -9,6 +9,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { profileService } from '../../modules/profile/services/profileService';
+import { useEstablishment } from '../context/EstablishmentContext';
 
 const TABS = [
   { id: 'Home', label: 'Início', icon: 'home-outline', activeIcon: 'home' },
@@ -53,6 +54,11 @@ export default function BottomTabBar({
   userAvatarUri,
 }) {
   const insets = useSafeAreaInsets();
+  const { selectedEstablishment } = useEstablishment();
+  const activeEstablishment = selectedEstablishment?.id
+    ? selectedEstablishment
+    : establishment || null;
+
   const [avatarUri, setAvatarUri] = useState(userAvatarUri || null);
 
   useEffect(() => {
@@ -104,10 +110,12 @@ export default function BottomTabBar({
                 if (activeRoute === tab.id) return;
                 if (tab.id === 'Home') {
                   navigation.navigate('Home', {
-                    selectedEstablishment: establishment,
+                    selectedEstablishment: activeEstablishment,
                   });
                 } else {
-                  navigation.navigate(tab.id, { establishment });
+                  navigation.navigate(tab.id, {
+                    establishment: activeEstablishment,
+                  });
                 }
               }}
             >

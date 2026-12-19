@@ -1,6 +1,9 @@
-import React from 'react';
-import { NavigationContainer } from '@react-navigation/native';
+import React, { useEffect, useRef, useState } from 'react';
+import { View, ActivityIndicator, StyleSheet } from 'react-native';
+import { NavigationContainer, createNavigationContainerRef} from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import api from '../services/api';
+import { sessionService } from '../services/sessionService';
 
 // Auth
 import SplashScreen from '../modules/auth/screens/SplashScreen';
@@ -66,12 +69,77 @@ import EditUnitScreen from '../modules/profile/screens/EditUnitScreen';
 import GenerateReportScreen from '../modules/profile/screens/GenerateReportScreen';
 
 const Stack = createNativeStackNavigator();
+export const navigationRef = createNavigationContainerRef();
 
 export default function Routes() {
+  const [isReady, setIsReady] = useState(false);
+  const [initialState, setInitialState] = useState(undefined);
+  const [initialRouteName, setInitialRouteName] = useState('Splash');
+  const validatedRef = useRef(false);
+
+  useEffect(() => {
+    let active = true;
+
+    async function bootstrap() {
+      const session = await sessionService.restoreSession();
+      if (!active) return;
+
+      if (session.isAuthenticated && session.user) {
+        if (session.navState) {
+          setInitialState(session.navState);
+        } else {
+          setInitialRouteName(
+            session.user.role === 'ADMIN' ? 'AdminOverview' : 'Home'
+          );
+        }
+
+        // Valida o token em segundo plano sem impedir uso offline
+        if (!validatedRef.current) {
+          validatedRef.current = true;
+          api.get('/auth/me').catch(async (error) => {
+            const status = error?.response?.status;
+            if (status === 401 || status === 403) {
+              await sessionService.clearSession();
+              if (navigationRef.isReady()) {
+                navigationRef.reset({
+                  index: 0,
+                  routes: [{ name: 'Login' }],
+                });
+              }
+            }
+          });
+        }
+      } else {
+        setInitialRouteName('Splash');
+      }
+
+      setIsReady(true);
+    }
+
+    bootstrap();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  if (!isReady) {
+    return (
+      <View style={styles.loader}>
+        <ActivityIndicator size="large" color="#D4B05E" />
+      </View>
+    );
+  }
+
   return (
-    <NavigationContainer>
+    <NavigationContainer
+      ref={navigationRef}
+      initialState={initialState}
+      onStateChange={(state) => {
+        sessionService.saveNavigationState(state);
+      }}
+    >
       <Stack.Navigator
-        initialRouteName="Splash"
+        initialRouteName={initialRouteName}
         screenOptions={{
           headerShown: false,
           contentStyle: { backgroundColor: '#0B343E' },
@@ -127,14 +195,8 @@ export default function Routes() {
           name="AdminChecklists"
           component={AdminChecklistsScreen}
         />
-        <Stack.Screen
-          name="AdminReports"
-          component={AdminReportsScreen}
-        />
-        <Stack.Screen
-          name="AdminLibrary"
-          component={AdminLibraryScreen}
-        />
+        <Stack.Screen name="AdminReports" component={AdminReportsScreen} />
+        <Stack.Screen name="AdminLibrary" component={AdminLibraryScreen} />
         <Stack.Screen
           name="AdminAnalyzeRegistration"
           component={AdminAnalyzeRegistrationScreen}
@@ -267,3 +329,12 @@ export default function Routes() {
     </NavigationContainer>
   );
 }
+
+const styles = StyleSheet.create({
+  loader: {
+    flex: 1,
+    backgroundColor: '#0B343E',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+});

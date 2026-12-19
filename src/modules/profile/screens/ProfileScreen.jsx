@@ -14,8 +14,10 @@ import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import * as FileSystem from 'expo-file-system';
 import { profileService } from '../services/profileService';
+import { sessionService } from '../../../services/sessionService';
 import BottomTabBar from '../../../shared/components/BottomTabBar';
 import { useAppAlert } from '../../../shared/context/AlertContext';
+import { useEstablishment } from '../../../shared/context/EstablishmentContext';
 
 const { width } = Dimensions.get('window');
 
@@ -37,12 +39,16 @@ async function persistAvatarLocally(uri) {
 
 export default function ProfileScreen({ navigation, route }) {
   const { showAlert } = useAppAlert();
+  const { selectedEstablishment, clearSelectedEstablishment } =
+    useEstablishment();
 
-  const currentEstablishment = route?.params?.establishment || {
-    id: null,
-    name: 'Nenhuma unidade selecionada',
-    conformity: 0,
-  };
+  const currentEstablishment =
+    (selectedEstablishment?.id && selectedEstablishment) ||
+    (route?.params?.establishment?.id && route.params.establishment) || {
+      id: null,
+      name: 'Nenhuma unidade selecionada',
+      conformity: 0,
+    };
 
   const [user, setUser] = useState({
     name: 'Consultor(a)',
@@ -97,8 +103,15 @@ export default function ProfileScreen({ navigation, route }) {
     profileService.openPhotoOptions(async (uri) => {
       try {
         const finalUri = uri ? await persistAvatarLocally(uri) : null;
-        await profileService.saveProfile({ avatarUri: finalUri });
-        setUser((prev) => ({ ...prev, avatarUri: finalUri }));
+        const saved = await profileService.saveProfile({ avatarUri: finalUri });
+        const nextAvatar =
+          saved?.avatarUri !== undefined
+            ? saved.avatarUri
+            : saved?.avatar_url !== undefined
+            ? saved.avatar_url
+            : finalUri;
+
+        setUser((prev) => ({ ...prev, avatarUri: nextAvatar }));
       } catch {
         showAlert({
           type: 'error',
@@ -170,11 +183,16 @@ export default function ProfileScreen({ navigation, route }) {
       message: 'Deseja realmente encerrar sua sessão no **Nutrysan**?',
       primaryText: 'Sair da conta',
       onPrimary: async () => {
-        await profileService.clearProfile();
-        navigation.reset({
-          index: 0,
-          routes: [{ name: 'Login' }],
-        });
+        try {
+          await sessionService.clearSession();
+          await profileService.clearProfile();
+        } finally {
+          await clearSelectedEstablishment();
+          navigation.reset({
+            index: 0,
+            routes: [{ name: 'Login' }],
+          });
+        }
       },
       secondaryText: 'Cancelar',
     });

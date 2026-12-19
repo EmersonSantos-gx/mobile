@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -15,9 +15,18 @@ import api from '../../../services/api';
 import ScreenHeader from '../../../shared/components/ScreenHeader';
 import BottomTabBar from '../../../shared/components/BottomTabBar';
 import ConformityEvolutionCard from '../../inspections/components/ConformityEvolutionCard';
+import { useEstablishment } from '../../../shared/context/EstablishmentContext';
 
 export default function EstablishmentPanelScreen({ navigation, route }) {
-  const initialEst = route?.params?.establishment || null;
+  const { selectedEstablishment, selectEstablishment, syncEstablishments } =
+    useEstablishment();
+
+  const selectedEstRef = useRef(selectedEstablishment);
+  selectedEstRef.current = selectedEstablishment;
+  const lastRouteEstIdRef = useRef(null);
+
+  const initialEst =
+    route?.params?.establishment || selectedEstablishment || null;
   const [establishment, setEstablishment] = useState(initialEst);
   const [inspections, setInspections] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -25,19 +34,23 @@ export default function EstablishmentPanelScreen({ navigation, route }) {
   const loadPanelData = useCallback(async () => {
     try {
       setLoading(true);
-      let activeEst = route?.params?.establishment || null;
+      const routeEst = route?.params?.establishment || null;
+      const routeEstId = routeEst?.id ? String(routeEst.id) : null;
+      let activeEst = null;
+
+      if (routeEstId && routeEstId !== lastRouteEstIdRef.current) {
+        lastRouteEstIdRef.current = routeEstId;
+        activeEst = selectEstablishment(routeEst);
+      } else if (selectedEstRef.current?.id) {
+        activeEst = selectedEstRef.current;
+      } else if (routeEstId) {
+        activeEst = selectEstablishment(routeEst);
+      }
 
       if (!activeEst?.id) {
         const estRes = await api.get('/establishments');
         if (Array.isArray(estRes.data) && estRes.data.length > 0) {
-          const u = estRes.data[0];
-          activeEst = {
-            ...u,
-            id: String(u.id),
-            name: u.trade_name || u.name || 'Unidade',
-            type: u.segment || u.type || 'Estabelecimento',
-            location: [u.neighborhood, u.city].filter(Boolean).join(', '),
-          };
+          activeEst = await syncEstablishments(estRes.data);
         }
       }
 
@@ -63,13 +76,21 @@ export default function EstablishmentPanelScreen({ navigation, route }) {
     } finally {
       setLoading(false);
     }
-  }, [route?.params?.establishment]);
+  }, [route?.params?.establishment, selectEstablishment, syncEstablishments]);
 
   useFocusEffect(
     useCallback(() => {
       loadPanelData();
     }, [loadPanelData])
   );
+
+  function handleBackToHome() {
+    const active = selectedEstRef.current || establishment;
+    navigation.navigate(
+      'Home',
+      active ? { selectedEstablishment: active } : undefined
+    );
+  }
 
   const latestInspection = inspections[0] || null;
   const currentConformity =
@@ -90,6 +111,7 @@ export default function EstablishmentPanelScreen({ navigation, route }) {
       >
         <ScreenHeader
           navigation={navigation}
+          onBack={handleBackToHome}
           title={establishment?.name || 'Painel da Unidade'}
           subtitle={
             establishment

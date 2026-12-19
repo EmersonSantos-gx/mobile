@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -14,6 +14,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import api from '../../../services/api';
 import BottomTabBar from '../../../shared/components/BottomTabBar';
 import ScreenHeader from '../../../shared/components/ScreenHeader';
+import { useEstablishment } from '../../../shared/context/EstablishmentContext';
 
 function getInitials(name = '') {
   const parts = String(name).trim().split(/\s+/).filter(Boolean);
@@ -23,10 +24,20 @@ function getInitials(name = '') {
 }
 
 export default function EstablishmentsScreen({ navigation, route }) {
-  const [establishments, setEstablishments] = useState([]);
-  const [selectedId, setSelectedId] = useState(
-    route.params?.currentId ? String(route.params.currentId) : null
+  const { selectedEstablishment, selectEstablishment } = useEstablishment();
+
+  const selectedContextIdRef = useRef(
+    selectedEstablishment?.id ? String(selectedEstablishment.id) : null
   );
+  selectedContextIdRef.current = selectedEstablishment?.id
+    ? String(selectedEstablishment.id)
+    : null;
+
+  const [establishments, setEstablishments] = useState([]);
+  const [selectedId, setSelectedId] = useState(() => {
+    const initial = selectedEstablishment?.id || route?.params?.currentId;
+    return initial ? String(initial) : null;
+  });
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -39,6 +50,7 @@ export default function EstablishmentsScreen({ navigation, route }) {
         const mapped = data.map((u) => {
           const unitName = u.trade_name || u.name || 'Unidade';
           const loc = [u.neighborhood, u.city].filter(Boolean).join(', ');
+          const rawConformity = u.conformity ?? u.conformity_score;
           return {
             ...u,
             id: String(u.id),
@@ -47,15 +59,23 @@ export default function EstablishmentsScreen({ navigation, route }) {
             type: u.segment || u.type || 'Estabelecimento',
             location: loc || u.uf || 'Localização não informada',
             conformity:
-              u.conformity !== undefined && u.conformity !== null
-                ? Number(u.conformity)
+              rawConformity !== undefined &&
+              rawConformity !== null &&
+              rawConformity !== ''
+                ? Math.round(Number(rawConformity))
                 : null,
           };
         });
         setEstablishments(mapped);
+
+        const preferredId =
+          selectedContextIdRef.current ||
+          (route?.params?.currentId ? String(route.params.currentId) : null);
+
         setSelectedId((prev) => {
-          if (prev && mapped.some((item) => item.id === String(prev))) {
-            return String(prev);
+          const candidate = preferredId || prev;
+          if (candidate && mapped.some((item) => item.id === String(candidate))) {
+            return String(candidate);
           }
           return mapped[0].id;
         });
@@ -69,7 +89,7 @@ export default function EstablishmentsScreen({ navigation, route }) {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [route?.params?.currentId]);
 
   useFocusEffect(
     useCallback(() => {
@@ -88,17 +108,22 @@ export default function EstablishmentsScreen({ navigation, route }) {
   });
 
   const currentEstablishment =
-    filteredList.find((item) => item.id === selectedId) ||
+    filteredList.find((item) => String(item.id) === String(selectedId)) ||
     filteredList[0] ||
     null;
 
   const otherEstablishments = currentEstablishment
-    ? filteredList.filter((item) => item.id !== currentEstablishment.id)
+    ? filteredList.filter(
+        (item) => String(item.id) !== String(currentEstablishment.id)
+      )
     : [];
 
   function handleSelectUnit(unit) {
-    setSelectedId(unit.id);
-    navigation.navigate('EstablishmentPanel', { establishment: unit });
+    const saved = selectEstablishment(unit);
+    setSelectedId(saved?.id || String(unit.id));
+    navigation.replace('EstablishmentPanel', {
+      establishment: saved || unit,
+    });
   }
 
   return (

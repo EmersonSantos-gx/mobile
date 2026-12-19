@@ -5,105 +5,70 @@ import {
   StyleSheet,
   Dimensions,
   Animated,
-  Easing,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import { sessionService } from '../../../services/sessionService';
 
-const { width } = Dimensions.get('window');
+const { width, height } = Dimensions.get('window');
 
 export default function SplashScreen({ navigation }) {
-  // Entrada limpa da logo e das folhas
-  const contentOpacity = useRef(new Animated.Value(0)).current;
-  const logoScale = useRef(new Animated.Value(0.94)).current;
-
-  // Saída geral da tela (fade-out)
-  const screenOpacity = useRef(new Animated.Value(1)).current;
+  const fadeAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    // 1. Entrada suave e estável
-    Animated.parallel([
-      Animated.timing(contentOpacity, {
-        toValue: 1,
-        duration: 750,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }),
-      Animated.timing(logoScale, {
-        toValue: 1,
-        duration: 800,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }),
-    ]).start();
+    Animated.timing(fadeAnim, {
+      toValue: 1,
+      duration: 900,
+      useNativeDriver: true,
+    }).start();
 
-    // 2. Após 2,1s, faz o zoom de "mergulho" na marca enquanto dissolve para o Login
-    const exitTimer = setTimeout(() => {
-      Animated.parallel([
-        Animated.timing(logoScale, {
-          toValue: 1.22,
-          duration: 450,
-          easing: Easing.in(Easing.cubic),
-          useNativeDriver: true,
-        }),
-        Animated.timing(screenOpacity, {
-          toValue: 0,
-          duration: 450,
-          easing: Easing.inOut(Easing.ease),
-          useNativeDriver: true,
-        }),
-      ]).start(() => {
+    let cancelled = false;
+
+    const timer = setTimeout(async () => {
+      const session = await sessionService.restoreSession();
+      if (cancelled) return;
+
+      if (session.isAuthenticated && session.user) {
+        const target =
+          session.user.role === 'ADMIN' ? 'AdminOverview' : 'Home';
+        navigation.replace(target, { user: session.user });
+      } else {
         navigation.replace('Login');
-      });
-    }, 2100);
+      }
+    }, 1800);
 
-    return () => clearTimeout(exitTimer);
-  }, [contentOpacity, logoScale, navigation, screenOpacity]);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [fadeAnim, navigation]);
 
   return (
-    <View style={styles.root}>
-      <StatusBar style="dark" translucent backgroundColor="transparent" />
+    <View style={styles.container}>
+      <StatusBar style="dark" backgroundColor="#FAF8F3" />
 
-      <Animated.View style={[styles.container, { opacity: screenOpacity }]}>
-        {/* Detalhe decorativo — canto superior direito */}
-        <Animated.Image
-          source={require('../../../../assets/Folhasuperior.png')}
-          style={[styles.topLeaf, { opacity: contentOpacity }]}
-          resizeMode="contain"
-        />
+      <Image
+        source={require('../../../../assets/Folhasuperior.png')}
+        style={styles.topLeaf}
+        resizeMode="contain"
+      />
 
-        {/* Logomarca central com zoom de mergulho na saída */}
-        <Animated.View
-          style={[
-            styles.logoContainer,
-            {
-              opacity: contentOpacity,
-              transform: [{ scale: logoScale }],
-            },
-          ]}
-        >
-          <Image
-            source={require('../../../../assets/AssinaturaNutrysan.png')}
-            style={styles.logo}
-            resizeMode="contain"
-          />
-        </Animated.View>
-
-        {/* Detalhe decorativo — canto inferior esquerdo */}
-        <Animated.Image
-          source={require('../../../../assets/Folhainferior.png')}
-          style={[styles.bottomLeaf, { opacity: contentOpacity }]}
+      <Animated.View style={[styles.logoContainer, { opacity: fadeAnim }]}>
+        <Image
+          source={require('../../../../assets/AssinaturaNutrysan.png')}
+          style={styles.logo}
           resizeMode="contain"
         />
       </Animated.View>
+
+      <Image
+        source={require('../../../../assets/Folhainferior.png')}
+        style={styles.bottomLeaf}
+        resizeMode="contain"
+      />
     </View>
   );
 }
-
 const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-    backgroundColor: '#0B343E', // Cor do Login para o dissolve ficar imperceptível
-  },
   container: {
     flex: 1,
     backgroundColor: '#FAF8F3',
@@ -115,8 +80,8 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 0,
     right: 0,
-    width: width * 0.36,
-    height: width * 0.32,
+    width: width * 0.45,
+    height: height * 0.22,
   },
   logoContainer: {
     alignItems: 'center',
@@ -131,7 +96,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: 0,
     left: 0,
-    width: width * 0.58,
-    height: width * 0.58,
+    width: width * 0.65,
+    height: height * 0.3,
   },
 });
