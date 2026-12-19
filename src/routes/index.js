@@ -10,13 +10,14 @@ import RegisterStep2Screen from '../modules/auth/screens/RegisterStep2Screen';
 import RegisterStep3Screen from '../modules/auth/screens/RegisterStep3Screen';
 import ConfirmEmailScreen from '../modules/auth/screens/ConfirmEmailScreen';
 
-// Admin (Modo Exclusivo Administrador - Telas 01 a 12)
+// Admin (Modo Exclusivo Administrador)
 import AdminOverviewScreen from '../modules/admin/screens/AdminOverviewScreen';
 import AdminUsersScreen from '../modules/admin/screens/AdminUsersScreen';
 import AdminEstablishmentsScreen from '../modules/admin/screens/AdminEstablishmentsScreen';
 import AdminChecklistsScreen from '../modules/admin/screens/AdminChecklistsScreen';
 import AdminSyncScreen from '../modules/admin/screens/AdminSyncScreen';
 import AdminReportsScreen from '../modules/admin/screens/AdminReportsScreen';
+import AdminLibraryScreen from '../modules/admin/screens/AdminLibraryScreen';
 import AdminAnalyzeRegistrationScreen from '../modules/admin/screens/AdminAnalyzeRegistrationScreen';
 import AdminManageAccessScreen from '../modules/admin/screens/AdminManageAccessScreen';
 import AdminEditChecklistScreen from '../modules/admin/screens/AdminEditChecklistScreen';
@@ -121,7 +122,7 @@ export default function Routes() {
           options={{ animation: 'none' }}
         />
 
-        {/* Admin — Fluxos Internos e Relatórios */}
+        {/* Admin — Fluxos Internos, Relatórios e Biblioteca */}
         <Stack.Screen
           name="AdminChecklists"
           component={AdminChecklistsScreen}
@@ -129,6 +130,10 @@ export default function Routes() {
         <Stack.Screen
           name="AdminReports"
           component={AdminReportsScreen}
+        />
+        <Stack.Screen
+          name="AdminLibrary"
+          component={AdminLibraryScreen}
         />
         <Stack.Screen
           name="AdminAnalyzeRegistration"

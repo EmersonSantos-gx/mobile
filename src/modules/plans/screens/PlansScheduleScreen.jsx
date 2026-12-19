@@ -1,4 +1,11 @@
-import React, { useState, useMemo, useCallback, useRef } from 'react';
+import React, {
+  useState,
+  useMemo,
+  useCallback,
+  useRef,
+  forwardRef,
+  useImperativeHandle,
+} from 'react';
 import {
   View,
   Text,
@@ -7,14 +14,15 @@ import {
   StyleSheet,
   Platform,
   ActivityIndicator,
-  Alert,
+  Animated,
+  PanResponder,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
-import { Swipeable } from 'react-native-gesture-handler';
 import { plansService } from '../services/plansService';
 import BottomTabBar from '../../../shared/components/BottomTabBar';
+import { useAppAlert } from '../../../shared/context/AlertContext';
 
 const C = {
   header: '#0B343E',
@@ -27,6 +35,8 @@ const C = {
   border: '#ECE8DF',
   danger: '#C84B4B',
 };
+
+const DELETE_WIDTH = 88;
 
 const MESES = [
   'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
@@ -49,7 +59,109 @@ const mesmoDia = (a, b) =>
   a.getMonth() === b.getMonth() &&
   a.getDate() === b.getDate();
 
+const SwipeToDeleteRow = forwardRef(function SwipeToDeleteRow(
+  { children, onDelete, onSwipeStart, onSwipeEnd, onWillOpen },
+  ref
+) {
+  const translateX = useRef(new Animated.Value(0)).current;
+  const isOpen = useRef(false);
+  const callbacksRef = useRef({
+    onDelete,
+    onSwipeStart,
+    onSwipeEnd,
+    onWillOpen,
+  });
+
+  callbacksRef.current = { onDelete, onSwipeStart, onSwipeEnd, onWillOpen };
+
+  const animateTo = useCallback(
+    (toValue) => {
+      isOpen.current = toValue < 0;
+      Animated.spring(translateX, {
+        toValue,
+        useNativeDriver: true,
+        bounciness: 0,
+      }).start();
+    },
+    [translateX]
+  );
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      close: () => animateTo(0),
+    }),
+    [animateTo]
+  );
+
+  const panResponder = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponder: (_, g) => {
+        const isHorizontal =
+          Math.abs(g.dx) > 10 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5;
+        if (!isHorizontal) return false;
+        return isOpen.current ? g.dx > 0 : g.dx < 0;
+      },
+      onPanResponderGrant: () => {
+        callbacksRef.current.onSwipeStart?.();
+        if (!isOpen.current) {
+          callbacksRef.current.onWillOpen?.();
+        }
+      },
+      onPanResponderMove: (_, g) => {
+        const base = isOpen.current ? -DELETE_WIDTH : 0;
+        const nextX = Math.min(0, Math.max(-DELETE_WIDTH, base + g.dx));
+        translateX.setValue(nextX);
+      },
+      onPanResponderRelease: (_, g) => {
+        const base = isOpen.current ? -DELETE_WIDTH : 0;
+        const finalX = base + g.dx;
+        const shouldOpen =
+          g.vx > 0.5 ? false : g.vx < -0.5 ? true : finalX < -DELETE_WIDTH / 2;
+        animateTo(shouldOpen ? -DELETE_WIDTH : 0);
+        callbacksRef.current.onSwipeEnd?.();
+      },
+      onPanResponderTerminate: () => {
+        animateTo(isOpen.current ? -DELETE_WIDTH : 0);
+        callbacksRef.current.onSwipeEnd?.();
+      },
+      onPanResponderTerminationRequest: () => false,
+    })
+  ).current;
+
+  const actionOpacity = translateX.interpolate({
+    inputRange: [-24, 0],
+    outputRange: [1, 0],
+    extrapolate: 'clamp',
+  });
+
+  return (
+    <View style={styles.swipeContainer}>
+      <Animated.View
+        style={[styles.deleteSwipeWrap, { opacity: actionOpacity }]}
+      >
+        <TouchableOpacity
+          style={styles.deleteSwipeBtn}
+          activeOpacity={0.85}
+          onPress={() => callbacksRef.current.onDelete?.()}
+        >
+          <Ionicons name="trash-outline" size={20} color="#FFFFFF" />
+          <Text style={styles.deleteSwipeText}>Excluir</Text>
+        </TouchableOpacity>
+      </Animated.View>
+
+      <Animated.View
+        style={{ transform: [{ translateX }] }}
+        {...panResponder.panHandlers}
+      >
+        {children}
+      </Animated.View>
+    </View>
+  );
+});
+
 export default function PlansScheduleScreen({ navigation, route }) {
+  const { showAlert } = useAppAlert();
   const establishment = route?.params?.establishment || null;
 
   const hoje = useMemo(() => new Date(), []);
@@ -58,8 +170,9 @@ export default function PlansScheduleScreen({ navigation, route }) {
   const [selecionado, setSelecionado] = useState(hoje);
   const [consultorias, setConsultorias] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [scrollEnabled, setScrollEnabled] = useState(true);
 
-  const swipeableRefs = useRef({});
+  const swipeRefs = useRef({});
   const monthPrefix = `${ano}-${String(mes + 1).padStart(2, '0')}`;
 
   const carregarConsultorias = useCallback(async () => {
@@ -77,67 +190,62 @@ export default function PlansScheduleScreen({ navigation, route }) {
   useFocusEffect(
     useCallback(() => {
       carregarConsultorias();
+      return () => {
+        setScrollEnabled(true);
+      };
     }, [carregarConsultorias])
   );
 
   function closeSwipe(id) {
-    const ref = swipeableRefs.current[id];
+    const ref = swipeRefs.current[id];
     if (ref && typeof ref.close === 'function') {
       ref.close();
     }
   }
 
-  function confirmDelete(item) {
-    Alert.alert(
-      'Excluir consultoria',
-      `Tem certeza que deseja excluir "${item.title || 'esta consultoria'}"?`,
-      [
-        {
-          text: 'Cancelar',
-          style: 'cancel',
-          onPress: () => closeSwipe(item.id),
-        },
-        {
-          text: 'Excluir',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              if (typeof plansService.deleteConsultation === 'function') {
-                await plansService.deleteConsultation(item.id);
-              }
-              setConsultorias((prev) =>
-                prev.filter((c) => String(c.id) !== String(item.id))
-              );
-            } catch {
-              Alert.alert(
-                'Erro',
-                'Não foi possível excluir a consultoria agora.'
-              );
-              closeSwipe(item.id);
-            }
-          },
-        },
-      ]
-    );
+  function closeOtherSwipes(activeId) {
+    Object.keys(swipeRefs.current).forEach((key) => {
+      if (String(key) !== String(activeId)) {
+        swipeRefs.current[key]?.close?.();
+      }
+    });
   }
 
-  function renderRightActions(item) {
-    return (
-      <TouchableOpacity
-        style={styles.deleteSwipeBtn}
-        activeOpacity={0.85}
-        onPress={() => confirmDelete(item)}
-      >
-        <Ionicons name="trash-outline" size={20} color="#FFFFFF" />
-        <Text style={styles.deleteSwipeText}>Excluir</Text>
-      </TouchableOpacity>
-    );
+  function confirmDelete(item) {
+    const title = item?.title || 'esta consultoria';
+    closeSwipe(item.id);
+
+    showAlert({
+      type: 'warning',
+      title: 'Excluir consultoria',
+      message: `Tem certeza que deseja excluir **${title}**? Essa ação não poderá ser desfeita.`,
+      primaryText: 'Excluir',
+      onPrimary: async () => {
+        try {
+          if (typeof plansService.deleteConsultation === 'function') {
+            await plansService.deleteConsultation(item.id);
+          }
+          setConsultorias((prev) =>
+            prev.filter((c) => String(c.id) !== String(item.id))
+          );
+        } catch {
+          showAlert({
+            type: 'error',
+            title: 'Erro ao excluir',
+            message:
+              'Não foi possível excluir a consultoria agora. Tente novamente.',
+            primaryText: 'Entendi',
+          });
+        }
+      },
+      secondaryText: 'Cancelar',
+    });
   }
 
   const porData = useMemo(() => {
     const mapa = {};
     consultorias.forEach((c) => {
-      const key = c.date || c.data;
+      const key = String(c?.date || c?.data || '').slice(0, 10);
       if (!key) return;
       if (!mapa[key]) mapa[key] = [];
       mapa[key].push(c);
@@ -168,7 +276,9 @@ export default function PlansScheduleScreen({ navigation, route }) {
 
   const doDia = (porData[chaveSel] || [])
     .slice()
-    .sort((a, b) => (a.startTime || '').localeCompare(b.startTime || ''));
+    .sort((a, b) =>
+      String(a?.startTime || '').localeCompare(String(b?.startTime || ''))
+    );
 
   const tituloDia = `${DIAS_SEMANA[selecionado.getDay()]}, ${String(
     selecionado.getDate()
@@ -183,6 +293,7 @@ export default function PlansScheduleScreen({ navigation, route }) {
       <StatusBar style="light" backgroundColor={C.header} />
 
       <ScrollView
+        scrollEnabled={scrollEnabled}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
@@ -314,14 +425,19 @@ export default function PlansScheduleScreen({ navigation, route }) {
               />
             ) : (
               doDia.map((c) => (
-                <Swipeable
+                <SwipeToDeleteRow
                   key={c.id}
                   ref={(ref) => {
-                    swipeableRefs.current[c.id] = ref;
+                    if (ref) {
+                      swipeRefs.current[c.id] = ref;
+                    } else {
+                      delete swipeRefs.current[c.id];
+                    }
                   }}
-                  renderRightActions={() => renderRightActions(c)}
-                  overshootRight={false}
-                  containerStyle={styles.swipeContainer}
+                  onSwipeStart={() => setScrollEnabled(false)}
+                  onSwipeEnd={() => setScrollEnabled(true)}
+                  onWillOpen={() => closeOtherSwipes(c.id)}
+                  onDelete={() => confirmDelete(c)}
                 >
                   <View style={styles.consultCard}>
                     <View style={styles.timeCol}>
@@ -355,7 +471,7 @@ export default function PlansScheduleScreen({ navigation, route }) {
                       />
                     </TouchableOpacity>
                   </View>
-                </Swipeable>
+                </SwipeToDeleteRow>
               ))
             )}
 
@@ -382,7 +498,8 @@ export default function PlansScheduleScreen({ navigation, route }) {
       />
     </View>
   );
-}const styles = StyleSheet.create({
+}
+const styles = StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: C.bg,
@@ -542,23 +659,21 @@ export default function PlansScheduleScreen({ navigation, route }) {
     marginBottom: 14,
   },
   swipeContainer: {
+    position: 'relative',
     marginBottom: 12,
     borderRadius: 18,
     overflow: 'hidden',
   },
-  consultCard: {
-    backgroundColor: C.card,
-    borderRadius: 18,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: C.border,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
+  deleteSwipeWrap: {
+    position: 'absolute',
+    right: 0,
+    top: 0,
+    bottom: 0,
+    width: DELETE_WIDTH,
   },
   deleteSwipeBtn: {
+    flex: 1,
     backgroundColor: C.danger,
-    width: 88,
     justifyContent: 'center',
     alignItems: 'center',
     borderTopRightRadius: 18,
@@ -569,6 +684,16 @@ export default function PlansScheduleScreen({ navigation, route }) {
     color: '#FFFFFF',
     fontSize: 12,
     fontWeight: '700',
+  },
+  consultCard: {
+    backgroundColor: C.card,
+    borderRadius: 18,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: C.border,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
   },
   timeCol: {
     width: 64,

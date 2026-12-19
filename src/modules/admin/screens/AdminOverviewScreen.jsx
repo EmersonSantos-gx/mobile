@@ -39,7 +39,29 @@ export default function AdminOverviewScreen({ navigation, route }) {
   const loadOverview = useCallback(async () => {
     try {
       const result = await adminApiService.getDashboardOverview();
-      setData(result);
+      if (result && typeof result === 'object') {
+        setData({
+          pendingUsers: Array.isArray(result.pendingUsers)
+            ? result.pendingUsers
+            : [],
+          activeUsers: Array.isArray(result.activeUsers)
+            ? result.activeUsers
+            : [],
+          blockedUsers: Array.isArray(result.blockedUsers)
+            ? result.blockedUsers
+            : [],
+          establishments: Array.isArray(result.establishments)
+            ? result.establishments
+            : [],
+          templates: Array.isArray(result.templates) ? result.templates : [],
+          inspections: Array.isArray(result.inspections)
+            ? result.inspections
+            : [],
+          plans: Array.isArray(result.plans) ? result.plans : [],
+        });
+      }
+    } catch {
+      // Mantém os dados atuais em caso de oscilação de rede
     } finally {
       setLoading(false);
     }
@@ -66,8 +88,7 @@ export default function AdminOverviewScreen({ navigation, route }) {
 
   const SHORTCUTS = [
     {
-      id: '02-users',
-      number: '02',
+      id: 'users',
       icon: 'people-outline',
       title: 'Usuários e aprovações',
       subtitle:
@@ -78,8 +99,7 @@ export default function AdminOverviewScreen({ navigation, route }) {
       onPress: () => navigation.navigate('AdminUsers', { user: adminUser }),
     },
     {
-      id: '03-establishments',
-      number: '03',
+      id: 'establishments',
       icon: 'storefront-outline',
       title: 'Estabelecimentos',
       subtitle: 'Cadastrar unidades e checklists habilitados',
@@ -88,8 +108,7 @@ export default function AdminOverviewScreen({ navigation, route }) {
         navigation.navigate('AdminEstablishments', { user: adminUser }),
     },
     {
-      id: '04-checklists',
-      number: '04',
+      id: 'checklists',
       icon: 'clipboard-outline',
       title: 'Modelos de checklist',
       subtitle: 'Blocos, perguntas, pesos e fotos obrigatórias',
@@ -98,8 +117,7 @@ export default function AdminOverviewScreen({ navigation, route }) {
         navigation.navigate('AdminChecklists', { user: adminUser }),
     },
     {
-      id: '05-sync',
-      number: '05',
+      id: 'sync',
       icon: 'cloud-upload-outline',
       title: 'Sincronização de envios',
       subtitle: 'Monitorar vistorias e solicitar reenvio',
@@ -107,22 +125,20 @@ export default function AdminOverviewScreen({ navigation, route }) {
       onPress: () => navigation.navigate('AdminSync', { user: adminUser }),
     },
     {
-      id: '06-reports',
-      number: '06',
+      id: 'reports',
       icon: 'bar-chart-outline',
       title: 'Relatórios e conformidade',
-      subtitle: 'Evolução das unidades e exportação PDF',
+      subtitle: 'Relatórios enviados pelas consultoras, evolução e PDF',
       badge: null,
       onPress: () => navigation.navigate('AdminReports', { user: adminUser }),
     },
     {
-      id: '07-received-reports',
-      number: '07',
-      icon: 'document-text-outline',
-      title: 'Recebimento de relatórios',
-      subtitle: 'Relatórios enviados por estabelecimento com download',
+      id: 'library',
+      icon: 'library-outline',
+      title: 'Biblioteca da Consultoria',
+      subtitle: 'Imagens da RDC, certificados, contratos e modelos',
       badge: null,
-      onPress: () => navigation.navigate('AdminReports', { user: adminUser }),
+      onPress: () => navigation.navigate('AdminLibrary', { user: adminUser }),
     },
   ];
 
@@ -164,7 +180,6 @@ export default function AdminOverviewScreen({ navigation, route }) {
             </TouchableOpacity>
           </View>
 
-          
           <Text style={styles.title}>Olá, {adminUser.name}</Text>
           <Text style={styles.subtitle}>
             Acompanhe cadastros, unidades, checklists e envios da equipe.
@@ -412,13 +427,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
     color: '#FAF8F3',
-  },
-  kicker: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 1,
-    color: '#D4B05E',
-    marginBottom: 4,
   },
   title: {
     fontSize: 28,

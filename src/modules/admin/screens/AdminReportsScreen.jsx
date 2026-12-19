@@ -2,622 +2,486 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
-  TextInput,
   TouchableOpacity,
   ScrollView,
   StyleSheet,
   Platform,
   RefreshControl,
   ActivityIndicator,
-  Alert,
-  Modal,
-  KeyboardAvoidingView,
-  Linking,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
-import * as DocumentPicker from 'expo-document-picker';
-import * as ImagePicker from 'expo-image-picker';
-import * as FileSystem from 'expo-file-system';
-import * as Sharing from 'expo-sharing';
-import api from '../../../services/api';
+import { adminApiService } from '../services/adminApiService';
 import AdminBottomTabBar from '../../../shared/components/AdminBottomTabBar';
+import { useAppAlert } from '../../../shared/context/AlertContext';
 
-const CATEGORIES = [
-  { key: 'TODOS', label: 'Todos' },
-  { key: 'RDC', label: 'RDC' },
-  { key: 'CERTIFICADOS', label: 'Certificados' },
-  { key: 'CONTRATOS', label: 'Contratos' },
-  { key: 'MODELOS', label: 'Modelos' },
+let Print = null;
+let Sharing = null;
+try {
+  Print = require('expo-print');
+  Sharing = require('expo-sharing');
+} catch {
+  // Caso expo-print / expo-sharing não estejam disponíveis
+}
+
+const PERIOD_FILTERS = [
+  { key: '30D', label: 'Últimos 30 dias' },
+  { key: '90D', label: 'Trimestre' },
+  { key: 'ALL', label: 'Todo período' },
 ];
 
-const UPLOAD_CATEGORIES = CATEGORIES.filter((c) => c.key !== 'TODOS');
-
-function formatFileSize(bytes) {
-  if (!bytes || Number.isNaN(Number(bytes))) return '';
-  const size = Number(bytes);
-  if (size < 1024) return `${size} B`;
-  if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
-  return `${(size / (1024 * 1024)).toFixed(1)} MB`;
+function escapeHtml(value = '') {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
 }
 
-function formatDate(raw) {
-  if (!raw) return 'Sem data';
-  const d = String(raw).slice(0, 10).split('-');
-  if (d.length === 3) return `${d[2]}/${d[1]}/${d[0]}`;
-  return String(raw).slice(0, 10);
-}
-
-function getCategoryLabel(catKey) {
-  const found = CATEGORIES.find(
-    (c) => c.key === String(catKey || '').toUpperCase()
+function getInspectionDateRaw(item) {
+  return (
+    item?.completed_at ||
+    item?.submitted_at ||
+    item?.updated_at ||
+    item?.started_at ||
+    ''
   );
-  return found ? found.label : catKey || 'RDC';
 }
 
-function getCategoryIcon(catKey) {
-  switch (String(catKey || '').toUpperCase()) {
-    case 'RDC':
-      return 'book-outline';
-    case 'CERTIFICADOS':
-      return 'ribbon-outline';
-    case 'CONTRATOS':
-      return 'document-lock-outline';
-    case 'MODELOS':
-      return 'copy-outline';
-    default:
-      return 'folder-outline';
+function formatDateShort(raw) {
+  if (!raw) return 'Sem data';
+  const ymd = String(raw).slice(0, 10);
+  const parts = ymd.split('-');
+  if (parts.length === 3) {
+    return `${parts[2]}/${parts[1]}/${parts[0]}`;
   }
-}
-
-function isImageMime(mimeType, fileName) {
-  if (String(mimeType || '').startsWith('image/')) return true;
-  return /\.(png|jpe?g|webp|gif)$/i.test(String(fileName || ''));
-}
-
-function resolveFileUrl(fileUrl) {
-  if (!fileUrl) return '';
-  if (/^https?:\/\//i.test(fileUrl)) return fileUrl;
-  const base = String(api.defaults.baseURL || '').replace(/\/+$/, '');
-  const path = String(fileUrl).startsWith('/') ? fileUrl : `/${fileUrl}`;
-  return `${base}${path}`;
+  return ymd;
 }
 
 export default function AdminReportsScreen({ navigation, route }) {
+  const { showAlert } = useAppAlert();
   const adminUser = route?.params?.user || {
     name: 'Administrador',
     role: 'ADMIN',
   };
 
-  const [items, setItems] = useState([]);
-  const [selectedCategory, setSelectedCategory] = useState('TODOS');
-  const [search, setSearch] = useState('');
+  const [period, setPeriod] = useState('30D');
+  const [establishments, setEstablishments] = useState([]);
+  const [inspections, setInspections] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [actionId, setActionId] = useState(null);
+  const [exporting, setExporting] = useState(false);
 
-  // Estado do modal de upload
-  const [uploadVisible, setUploadVisible] = useState(false);
-  const [uploadTitle, setUploadTitle] = useState('');
-  const [uploadCategory, setUploadCategory] = useState('RDC');
-  const [uploadDescription, setUploadDescription] = useState('');
-  const [pickedFile, setPickedFile] = useState(null);
-  const [uploading, setUploading] = useState(false);
-
-  const loadLibrary = useCallback(async () => {
+  const loadReportsData = useCallback(async () => {
     try {
-      const { data } = await api.get('/library');
-      setItems(Array.isArray(data) ? data : []);
+      const [estList, inspList] = await Promise.all([
+        adminApiService.listEstablishments(),
+        adminApiService.listInspections(),
+      ]);
+      setEstablishments(Array.isArray(estList) ? estList : []);
+      setInspections(Array.isArray(inspList) ? inspList : []);
     } catch {
-      setItems([]);
+      setEstablishments([]);
+      setInspections([]);
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    loadLibrary();
-  }, [loadLibrary]);
+    loadReportsData();
+  }, [loadReportsData]);
 
   async function onRefresh() {
     setRefreshing(true);
-    await loadLibrary();
+    await loadReportsData();
     setRefreshing(false);
   }
 
-  const filteredItems = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return items.filter((item) => {
-      const matchesCat =
-        selectedCategory === 'TODOS' ||
-        String(item.category || '').toUpperCase() === selectedCategory;
-      if (!matchesCat) return false;
-      if (!q) return true;
-      return (
-        String(item.title || '').toLowerCase().includes(q) ||
-        String(item.description || '').toLowerCase().includes(q) ||
-        String(item.file_name || '').toLowerCase().includes(q) ||
-        getCategoryLabel(item.category).toLowerCase().includes(q)
-      );
+  const filteredInspections = useMemo(() => {
+    if (period === 'ALL') return inspections;
+    const days = period === '90D' ? 90 : 30;
+    const cutoff = Date.now() - days * 24 * 60 * 60 * 1000;
+
+    return inspections.filter((item) => {
+      const raw = getInspectionDateRaw(item);
+      if (!raw) return true;
+      const dt = new Date(raw);
+      if (Number.isNaN(dt.getTime())) return true;
+      return dt.getTime() >= cutoff;
     });
-  }, [items, selectedCategory, search]);
+  }, [inspections, period]);
 
-  function resetUploadModal() {
-    setUploadTitle('');
-    setUploadCategory('RDC');
-    setUploadDescription('');
-    setPickedFile(null);
-    setUploadVisible(false);
-  }
+  const completedInspections = useMemo(
+    () =>
+      filteredInspections.filter(
+        (i) =>
+          String(i.status || '').toUpperCase() === 'COMPLETED' ||
+          Boolean(i.completed_at)
+      ),
+    [filteredInspections]
+  );
 
-  async function handlePickDocument() {
-    try {
-      const result = await DocumentPicker.getDocumentAsync({
-        type: ['application/pdf', 'image/*'],
-        copyToCacheDirectory: true,
-      });
-      if (result.canceled || !result.assets?.length) return;
-      const asset = result.assets[0];
-      setPickedFile({
-        uri: asset.uri,
-        name: asset.name || `arquivo-${Date.now()}.pdf`,
-        type: asset.mimeType || 'application/pdf',
-        size: asset.size || null,
-      });
-      if (!uploadTitle.trim() && asset.name) {
-        setUploadTitle(asset.name.replace(/\.[^/.]+$/, ''));
-      }
-    } catch {
-      Alert.alert('Erro', 'Não foi possível selecionar o arquivo.');
-    }
-  }
+  const scoredItems = useMemo(
+    () =>
+      completedInspections.filter(
+        (i) => i.conformity_score !== null && i.conformity_score !== undefined
+      ),
+    [completedInspections]
+  );
 
-  async function handlePickImage() {
-    try {
-      const { status } =
-        await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (status !== 'granted') {
-        Alert.alert(
-          'Permissão necessária',
-          'Autorize o acesso à galeria para enviar imagens da RDC ou certificados.'
-        );
-        return;
-      }
-
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images'],
-        quality: 0.85,
-      });
-
-      if (result.canceled || !result.assets?.length) return;
-      const asset = result.assets[0];
-      const fileName =
-        asset.fileName || `imagem-${Date.now()}.jpg`;
-      setPickedFile({
-        uri: asset.uri,
-        name: fileName,
-        type: asset.mimeType || 'image/jpeg',
-        size: asset.fileSize || null,
-      });
-      if (!uploadTitle.trim() && asset.fileName) {
-        setUploadTitle(asset.fileName.replace(/\.[^/.]+$/, ''));
-      }
-    } catch {
-      Alert.alert('Erro', 'Não foi possível selecionar a imagem.');
-    }
-  }
-
-  async function handleUploadSubmit() {
-    if (!uploadTitle.trim()) {
-      Alert.alert('Título obrigatório', 'Informe um título para o arquivo.');
-      return;
-    }
-    if (!pickedFile) {
-      Alert.alert(
-        'Arquivo obrigatório',
-        'Selecione um PDF ou uma imagem para enviar.'
+  const averageConformity = useMemo(() => {
+    if (scoredItems.length > 0) {
+      return Math.round(
+        scoredItems.reduce(
+          (acc, item) => acc + Number(item.conformity_score || 0),
+          0
+        ) / scoredItems.length
       );
+    }
+    if (establishments.length > 0) {
+      return Math.round(
+        establishments.reduce(
+          (acc, u) => acc + Number(u.conformity_score || 0),
+          0
+        ) / establishments.length
+      );
+    }
+    return 0;
+  }, [scoredItems, establishments]);
+
+  async function handleExportConsolidatedPdf() {
+    if (!Print || !Sharing) {
+      showAlert({
+        type: 'info',
+        title: 'Exportação PDF',
+        message:
+          'Para gerar o PDF no celular, verifique se os pacotes **expo-print** e **expo-sharing** estão instalados.',
+        primaryText: 'Entendi',
+      });
       return;
     }
 
     try {
-      setUploading(true);
-      const formData = new FormData();
-      formData.append('title', uploadTitle.trim());
-      formData.append('category', uploadCategory);
-      formData.append('description', uploadDescription.trim());
-      formData.append('file', {
-        uri: pickedFile.uri,
-        name: pickedFile.name,
-        type: pickedFile.type,
-      });
+      setExporting(true);
+      const rowsHtml = establishments
+        .map((u) => {
+          const score =
+            u.conformity_score !== null && u.conformity_score !== undefined
+              ? `${Math.round(Number(u.conformity_score))}%`
+              : '—';
+          return `
+            <tr>
+              <td style="padding:8px;border-bottom:1px solid #e5e5e0;">${escapeHtml(
+                u.trade_name || 'Unidade'
+              )}</td>
+              <td style="padding:8px;border-bottom:1px solid #e5e5e0;">${escapeHtml(
+                u.segment || '—'
+              )}</td>
+              <td style="padding:8px;border-bottom:1px solid #e5e5e0;font-weight:bold;color:#1E6B5C;">${score}</td>
+            </tr>
+          `;
+        })
+        .join('');
 
-      await api.post('/library', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      });
+      const html = `
+        <html>
+          <body style="font-family: Arial, sans-serif; color: #0B343E; padding: 28px;">
+            <div style="background:#0B343E;color:#FAF8F3;padding:20px;border-radius:12px;">
+              <div style="color:#D4B05E;font-size:11px;font-weight:bold;letter-spacing:1px;">NUTRYSAN CONSULTORIA SANITÁRIA</div>
+              <h1 style="margin:6px 0 4px;font-size:22px;">Relatório Gerencial de Conformidade</h1>
+              <p style="margin:0;font-size:12px;color:#C7D5D9;">Gerado por ${escapeHtml(
+                adminUser.name
+              )} · ${new Date().toLocaleDateString('pt-BR')}</p>
+            </div>
 
-      resetUploadModal();
-      await loadLibrary();
-      Alert.alert('Sucesso', 'Arquivo salvo na Biblioteca da Consultoria.');
-    } catch (err) {
-      const msg =
-        err?.response?.data?.message ||
-        'Não foi possível enviar o arquivo agora. Verifique a conexão.';
-      Alert.alert('Erro no envio', msg);
-    } finally {
-      setUploading(false);
-    }
-  }
+            <div style="display:flex;gap:16px;margin:20px 0;">
+              <div style="flex:1;border:1px solid #e5e5e0;border-radius:10px;padding:14px;">
+                <div style="font-size:11px;color:#5E6E73;">CONFORMIDADE MÉDIA</div>
+                <div style="font-size:26px;font-weight:bold;color:#1E6B5C;">${averageConformity}%</div>
+              </div>
+              <div style="flex:1;border:1px solid #e5e5e0;border-radius:10px;padding:14px;">
+                <div style="font-size:11px;color:#5E6E73;">VISTORIAS CONCLUÍDAS</div>
+                <div style="font-size:26px;font-weight:bold;">${
+                  completedInspections.length
+                }</div>
+              </div>
+            </div>
 
-  async function handleOpenOrShare(item) {
-    const fullUrl = resolveFileUrl(item.file_url);
-    if (!fullUrl) {
-      Alert.alert('Arquivo indisponível', 'O link deste item não foi encontrado.');
-      return;
-    }
+            <h3 style="margin-top:20px;">Desempenho por Estabelecimento</h3>
+            <table style="width:100%;border-collapse:collapse;font-size:13px;">
+              <thead>
+                <tr style="background:#F4F2EC;text-align:left;">
+                  <th style="padding:8px;">Unidade</th>
+                  <th style="padding:8px;">Segmento</th>
+                  <th style="padding:8px;">Conformidade</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${
+                  rowsHtml ||
+                  '<tr><td colspan="3" style="padding:12px;">Nenhuma unidade cadastrada.</td></tr>'
+                }
+              </tbody>
+            </table>
+          </body>
+        </html>
+      `;
 
-    try {
-      setActionId(item.id);
-      const canShare = await Sharing.isAvailableAsync();
-      if (canShare && FileSystem.cacheDirectory) {
-        const safeName = String(item.file_name || `arquivo-${item.id}`)
-          .replace(/[^\w.-]/g, '_');
-        const localPath = `${FileSystem.cacheDirectory}${safeName}`;
-        const downloaded = await FileSystem.downloadAsync(fullUrl, localPath);
-        await Sharing.shareAsync(downloaded.uri, {
-          mimeType: item.mime_type || undefined,
-          dialogTitle: item.title || 'Abrir arquivo',
+      const { uri } = await Print.printToFileAsync({ html });
+      if (await Sharing.isAvailableAsync()) {
+        await Sharing.shareAsync(uri, {
+          mimeType: 'application/pdf',
+          dialogTitle: 'Compartilhar Relatório Gerencial Nutrysan',
         });
       } else {
-        await Linking.openURL(fullUrl);
+        showAlert({
+          type: 'success',
+          title: 'PDF gerado',
+          message: `Arquivo salvo em: ${uri}`,
+          primaryText: 'OK',
+        });
       }
     } catch {
-      try {
-        await Linking.openURL(fullUrl);
-      } catch {
-        Alert.alert('Erro', 'Não foi possível abrir este arquivo.');
-      }
+      showAlert({
+        type: 'error',
+        title: 'Erro ao exportar',
+        message: 'Não foi possível exportar o PDF consolidado agora.',
+        primaryText: 'Entendi',
+      });
     } finally {
-      setActionId(null);
+      setExporting(false);
     }
-  }
-
-  function handleDeleteItem(item) {
-    Alert.alert(
-      'Remover arquivo',
-      `Deseja remover "${item.title}" da biblioteca?`,
-      [
-        { text: 'Cancelar', style: 'cancel' },
-        {
-          text: 'Remover',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              setActionId(item.id);
-              await api.delete(`/library/${item.id}`);
-              setItems((prev) => prev.filter((x) => x.id !== item.id));
-            } catch {
-              Alert.alert('Erro', 'Não foi possível remover o item.');
-            } finally {
-              setActionId(null);
-            }
-          },
-        },
-      ]
-    );
   }
 
   return (
     <View style={styles.root}>
       <StatusBar style="light" backgroundColor="#072C35" />
 
-      {/* Cabeçalho */}
-      <View style={styles.header}>
-        <TouchableOpacity
-          style={styles.backRow}
-          onPress={() =>
-            navigation.navigate('AdminOverview', { user: adminUser })
-          }
-        >
-          <Ionicons name="chevron-back" size={18} color="#D4B05E" />
-          <Text style={styles.backText}>Visão geral</Text>
-        </TouchableOpacity>
-
-        <View style={styles.headerTitleRow}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.title}>Biblioteca da Consultoria</Text>
-            <Text style={styles.subtitle}>
-              Armazene e busque imagens da RDC, certificados, contratos e
-              modelos.
-            </Text>
-          </View>
-          <TouchableOpacity
-            style={styles.headerAddBtn}
-            activeOpacity={0.85}
-            onPress={() => setUploadVisible(true)}
-          >
-            <Ionicons name="add" size={22} color="#072C35" />
-          </TouchableOpacity>
-        </View>
-      </View>
-
-      {/* Filtros por categoria */}
-      <View style={styles.filterBar}>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.filterScroll}
-        >
-          {CATEGORIES.map((cat) => {
-            const active = selectedCategory === cat.key;
-            return (
-              <TouchableOpacity
-                key={cat.key}
-                style={[styles.catChip, active && styles.catChipActive]}
-                onPress={() => setSelectedCategory(cat.key)}
-              >
-                <Text
-                  style={[
-                    styles.catChipText,
-                    active && styles.catChipTextActive,
-                  ]}
-                >
-                  {cat.label}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
-      </View>
-
-      {/* Busca */}
-      <View style={styles.searchSection}>
-        <View style={styles.searchBox}>
-          <Ionicons name="search-outline" size={18} color="#6C7D82" />
-          <TextInput
-            style={styles.searchInput}
-            placeholder="Buscar RDC, certificado, contrato ou palavra-chave..."
-            placeholderTextColor="#8A999E"
-            value={search}
-            onChangeText={setSearch}
-          />
-          {search.length > 0 && (
-            <TouchableOpacity onPress={() => setSearch('')}>
-              <Ionicons name="close-circle" size={18} color="#8A999E" />
-            </TouchableOpacity>
-          )}
-        </View>
-      </View>
-
-      {/* Lista */}
       <ScrollView
         style={styles.scroll}
-        contentContainerStyle={styles.listContent}
+        contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
         }
       >
-        {loading ? (
-          <View style={styles.emptyCard}>
-            <ActivityIndicator size="small" color="#1E6B5C" />
-            <Text style={styles.emptyText}>Carregando biblioteca...</Text>
-          </View>
-        ) : filteredItems.length === 0 ? (
-          <View style={styles.emptyCard}>
-            <Ionicons name="library-outline" size={32} color="#8A999E" />
-            <Text style={styles.emptyTitle}>Nenhum arquivo encontrado</Text>
-            <Text style={styles.emptyText}>
-              Toque no botão "+" acima para adicionar imagens da RDC,
-              certificados ou contratos.
-            </Text>
-          </View>
-        ) : (
-          filteredItems.map((item) => {
-            const isImg = isImageMime(item.mime_type, item.file_name);
-            const isBusy = actionId === item.id;
-            const sizeLabel = formatFileSize(item.file_size);
+        <View style={styles.header}>
+          <View style={styles.headerTopRow}>
+            <TouchableOpacity
+              style={styles.backRow}
+              onPress={() =>
+                navigation.navigate('AdminOverview', { user: adminUser })
+              }
+            >
+              <Ionicons name="chevron-back" size={18} color="#D4B05E" />
+              <Text style={styles.backText}>Visão geral</Text>
+            </TouchableOpacity>
 
+            <TouchableOpacity
+              style={styles.exportPill}
+              activeOpacity={0.85}
+              onPress={handleExportConsolidatedPdf}
+              disabled={exporting}
+            >
+              <Ionicons name="download-outline" size={15} color="#0B343E" />
+              <Text style={styles.exportPillText}>
+                {exporting ? 'Gerando...' : 'Exportar PDF'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          <Text style={styles.title}>Relatórios e conformidade</Text>
+          <Text style={styles.subtitle}>
+            Receba os relatórios das consultoras e acompanhe o índice sanitário
+            das unidades.
+          </Text>
+        </View>
+
+        <View style={styles.periodBar}>
+          {PERIOD_FILTERS.map((item) => {
+            const selected = period === item.key;
             return (
-              <View key={String(item.id)} style={styles.itemCard}>
-                <View style={styles.itemTopRow}>
+              <TouchableOpacity
+                key={item.key}
+                style={[styles.periodPill, selected && styles.periodPillActive]}
+                onPress={() => setPeriod(item.key)}
+              >
+                <Text
+                  style={[
+                    styles.periodPillText,
+                    selected && styles.periodPillTextActive,
+                  ]}
+                >
+                  {item.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        <View style={styles.body}>
+          {loading ? (
+            <View style={styles.emptyCard}>
+              <ActivityIndicator size="small" color="#1E6B5C" />
+              <Text style={styles.emptyText}>Consolidando relatórios...</Text>
+            </View>
+          ) : (
+            <>
+              <View style={styles.summaryCard}>
+                <Text style={styles.summaryKicker}>
+                  CONFORMIDADE MÉDIA DA REDE
+                </Text>
+                <View style={styles.scoreRow}>
+                  <Text style={styles.scoreBig}>{averageConformity}%</Text>
+                  <View style={styles.badgeGood}>
+                    <Text style={styles.badgeGoodText}>
+                      {completedInspections.length} visita(s) concluída(s)
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.progressTrack}>
                   <View
                     style={[
-                      styles.iconBox,
-                      isImg && styles.iconBoxImage,
+                      styles.progressFill,
+                      {
+                        width: `${Math.min(
+                          100,
+                          Math.max(0, averageConformity)
+                        )}%`,
+                      },
                     ]}
-                  >
-                    <Ionicons
-                      name={isImg ? 'image-outline' : getCategoryIcon(item.category)}
-                      size={20}
-                      color={isImg ? '#8C621D' : '#1E6B5C'}
-                    />
-                  </View>
-
-                  <View style={styles.itemInfo}>
-                    <View style={styles.badgeRow}>
-                      <View style={styles.categoryBadge}>
-                        <Text style={styles.categoryBadgeText}>
-                          {getCategoryLabel(item.category)}
-                        </Text>
-                      </View>
-                      <Text style={styles.metaDate}>
-                        {formatDate(item.created_at)}
-                        {sizeLabel ? ` · ${sizeLabel}` : ''}
-                      </Text>
-                    </View>
-
-                    <Text style={styles.itemTitle}>{item.title}</Text>
-                    {item.description ? (
-                      <Text style={styles.itemDesc} numberOfLines={2}>
-                        {item.description}
-                      </Text>
-                    ) : null}
-                  </View>
-                </View>
-
-                <View style={styles.itemActions}>
-                  <TouchableOpacity
-                    style={styles.openBtn}
-                    activeOpacity={0.8}
-                    disabled={isBusy}
-                    onPress={() => handleOpenOrShare(item)}
-                  >
-                    {isBusy ? (
-                      <ActivityIndicator size="small" color="#0B343E" />
-                    ) : (
-                      <>
-                        <Ionicons
-                          name="share-outline"
-                          size={15}
-                          color="#0B343E"
-                        />
-                        <Text style={styles.openBtnText}>
-                          Abrir / Compartilhar
-                        </Text>
-                      </>
-                    )}
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    style={styles.deleteBtn}
-                    activeOpacity={0.8}
-                    disabled={isBusy}
-                    onPress={() => handleDeleteItem(item)}
-                  >
-                    <Ionicons name="trash-outline" size={16} color="#B44C4C" />
-                  </TouchableOpacity>
+                  />
                 </View>
               </View>
-            );
-          })
-        )}
-      </ScrollView>
 
-      {/* Modal de upload */}
-      <Modal
-        visible={uploadVisible}
-        transparent
-        animationType="slide"
-        onRequestClose={resetUploadModal}
-      >
-        <KeyboardAvoidingView
-          style={styles.modalOverlay}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        >
-          <View style={styles.modalCard}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Novo item na biblioteca</Text>
-              <TouchableOpacity onPress={resetUploadModal}>
-                <Ionicons name="close" size={22} color="#5E6E73" />
-              </TouchableOpacity>
-            </View>
+              <Text style={styles.sectionTitle}>Desempenho por unidade</Text>
 
-            <ScrollView
-              showsVerticalScrollIndicator={false}
-              keyboardShouldPersistTaps="handled"
-            >
-              <Text style={styles.inputLabel}>Título</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="Ex.: Tabela de Temperaturas RDC 216"
-                placeholderTextColor="#9AA6AD"
-                value={uploadTitle}
-                onChangeText={setUploadTitle}
-              />
-
-              <Text style={styles.inputLabel}>Categoria</Text>
-              <View style={styles.modalCatRow}>
-                {UPLOAD_CATEGORIES.map((cat) => {
-                  const active = uploadCategory === cat.key;
-                  return (
-                    <TouchableOpacity
-                      key={cat.key}
-                      style={[
-                        styles.modalCatChip,
-                        active && styles.modalCatChipActive,
-                      ]}
-                      onPress={() => setUploadCategory(cat.key)}
-                    >
-                      <Text
-                        style={[
-                          styles.modalCatChipText,
-                          active && styles.modalCatChipTextActive,
-                        ]}
-                      >
-                        {cat.label}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-
-              <Text style={styles.inputLabel}>Descrição (opcional)</Text>
-              <TextInput
-                style={[styles.input, styles.textArea]}
-                placeholder="Anotações rápidas para facilitar a busca..."
-                placeholderTextColor="#9AA6AD"
-                multiline
-                value={uploadDescription}
-                onChangeText={setUploadDescription}
-              />
-
-              <Text style={styles.inputLabel}>Arquivo</Text>
-              <View style={styles.pickRow}>
-                <TouchableOpacity
-                  style={styles.pickBtn}
-                  onPress={handlePickDocument}
-                >
-                  <Ionicons name="document-text-outline" size={18} color="#1E6B5C" />
-                  <Text style={styles.pickBtnText}>Selecionar PDF</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={styles.pickBtn}
-                  onPress={handlePickImage}
-                >
-                  <Ionicons name="image-outline" size={18} color="#1E6B5C" />
-                  <Text style={styles.pickBtnText}>Imagem da galeria</Text>
-                </TouchableOpacity>
-              </View>
-
-              {pickedFile ? (
-                <View style={styles.pickedPreview}>
-                  <Ionicons name="checkmark-circle" size={18} color="#1E6B5C" />
-                  <Text style={styles.pickedName} numberOfLines={1}>
-                    {pickedFile.name}
+              {establishments.length === 0 ? (
+                <View style={styles.emptyCard}>
+                  <Text style={styles.emptyText}>
+                    Nenhum estabelecimento cadastrado para comparar.
                   </Text>
                 </View>
-              ) : null}
+              ) : (
+                <View style={styles.card}>
+                  {establishments.map((unit, idx) => {
+                    const score = Math.round(
+                      Number(unit.conformity_score || 0)
+                    );
+                    return (
+                      <View key={String(unit.id)}>
+                        <View style={styles.unitProgressRow}>
+                          <View style={styles.unitRowTop}>
+                            <Text style={styles.unitName}>
+                              {unit.trade_name}
+                            </Text>
+                            <Text style={styles.unitScore}>{score}%</Text>
+                          </View>
+                          <View style={styles.miniTrack}>
+                            <View
+                              style={[
+                                styles.miniFill,
+                                {
+                                  width: `${Math.min(
+                                    100,
+                                    Math.max(0, score)
+                                  )}%`,
+                                },
+                              ]}
+                            />
+                          </View>
+                        </View>
+                        {idx < establishments.length - 1 && (
+                          <View style={styles.divider} />
+                        )}
+                      </View>
+                    );
+                  })}
+                </View>
+              )}
 
-              <TouchableOpacity
-                style={[styles.submitBtn, uploading && { opacity: 0.7 }]}
-                disabled={uploading}
-                onPress={handleUploadSubmit}
-              >
-                {uploading ? (
-                  <ActivityIndicator size="small" color="#FAF8F3" />
-                ) : (
-                  <>
-                    <Ionicons
-                      name="cloud-upload-outline"
-                      size={18}
-                      color="#D4B05E"
-                    />
-                    <Text style={styles.submitBtnText}>
-                      Salvar na biblioteca
-                    </Text>
-                  </>
-                )}
-              </TouchableOpacity>
-            </ScrollView>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
+              <Text style={styles.sectionTitle}>
+                Relatórios recebidos das consultoras
+              </Text>
+
+              {filteredInspections.length === 0 ? (
+                <View style={styles.emptyCard}>
+                  <Ionicons
+                    name="document-text-outline"
+                    size={28}
+                    color="#8A999E"
+                  />
+                  <Text style={styles.emptyText}>
+                    Nenhum relatório recebido nesse período.
+                  </Text>
+                </View>
+              ) : (
+                filteredInspections.map((insp) => {
+                  const score =
+                    insp.conformity_score !== null &&
+                    insp.conformity_score !== undefined
+                      ? `${Math.round(Number(insp.conformity_score))}%`
+                      : 'Em andamento';
+                  const consultantLabel =
+                    insp.inspector_name || insp.consultant_name || '';
+
+                  return (
+                    <TouchableOpacity
+                      key={String(insp.id)}
+                      style={styles.visitCard}
+                      activeOpacity={0.8}
+                      onPress={() =>
+                        navigation.navigate('AdminVisitReport', {
+                          user: adminUser,
+                          inspectionId: insp.id,
+                          inspection: insp,
+                        })
+                      }
+                    >
+                      <View style={styles.visitIconBox}>
+                        <Ionicons
+                          name="document-text-outline"
+                          size={20}
+                          color="#1E6B5C"
+                        />
+                      </View>
+
+                      <View style={styles.visitInfo}>
+                        <Text style={styles.visitUnit}>
+                          {insp.establishment_name ||
+                            insp.trade_name ||
+                            'Unidade'}
+                        </Text>
+                        <Text style={styles.visitMeta}>
+                          {insp.template_title || 'Checklist sanitário'} ·{' '}
+                          {formatDateShort(getInspectionDateRaw(insp))}
+                          {consultantLabel ? ` · ${consultantLabel}` : ''}
+                        </Text>
+                      </View>
+
+                      <View style={styles.visitRight}>
+                        <Text style={styles.visitScore}>{score}</Text>
+                        <Ionicons
+                          name="chevron-forward"
+                          size={16}
+                          color="#6C7D82"
+                        />
+                      </View>
+                    </TouchableOpacity>
+                  );
+                })
+              )}
+            </>
+          )}
+        </View>
+      </ScrollView>
 
       <AdminBottomTabBar
         navigation={navigation}
-        activeRoute="AdminOverview"
-        user={adminUser}
+        activeRoute="AdminReports"
       />
     </View>
   );
@@ -627,27 +491,47 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#FAF8F3',
   },
+  scroll: {
+    flex: 1,
+  },
+  scrollContent: {
+    paddingBottom: 28,
+  },
   header: {
     backgroundColor: '#072C35',
-    paddingHorizontal: 22,
-    paddingTop: Platform.OS === 'ios' ? 54 : 42,
+    paddingHorizontal: 20,
+    paddingTop: Platform.OS === 'ios' ? 56 : 44,
     paddingBottom: 22,
+  },
+  headerTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 14,
   },
   backRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    marginBottom: 14,
   },
   backText: {
-    fontSize: 13,
-    fontWeight: '600',
     color: '#D4B05E',
+    fontSize: 14,
+    fontWeight: '600',
   },
-  headerTitleRow: {
+  exportPill: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 12,
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#D4B05E',
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 16,
+  },
+  exportPillText: {
+    color: '#0B343E',
+    fontSize: 12,
+    fontWeight: '700',
   },
   title: {
     fontSize: 25,
@@ -661,310 +545,194 @@ const styles = StyleSheet.create({
     color: '#C7D5D9',
     lineHeight: 19,
   },
-  headerAddBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: 12,
-    backgroundColor: '#D4B05E',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 2,
-  },
-  filterBar: {
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
-    borderBottomColor: '#ECECE6',
-    paddingVertical: 10,
-  },
-  filterScroll: {
-    paddingHorizontal: 20,
+  periodBar: {
+    flexDirection: 'row',
     gap: 8,
-  },
-  catChip: {
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: 999,
-    backgroundColor: '#F3F1EA',
-  },
-  catChipActive: {
-    backgroundColor: '#0B343E',
-  },
-  catChipText: {
-    fontSize: 12.5,
-    fontWeight: '600',
-    color: '#5E6E73',
-  },
-  catChipTextActive: {
-    color: '#FAF8F3',
-  },
-  searchSection: {
     paddingHorizontal: 20,
     paddingTop: 14,
     paddingBottom: 6,
   },
-  searchBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  periodPill: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 18,
     backgroundColor: '#FFFFFF',
-    borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#E4E1D8',
-    paddingHorizontal: 12,
-    height: 44,
-    gap: 8,
+    borderColor: '#E2E0D8',
   },
-  searchInput: {
-    flex: 1,
-    fontSize: 14,
-    color: '#0B343E',
+  periodPillActive: {
+    backgroundColor: '#0B343E',
+    borderColor: '#0B343E',
   },
-  scroll: {
-    flex: 1,
+  periodPillText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#4F6066',
   },
-  listContent: {
+  periodPillTextActive: {
+    color: '#FAF8F3',
+  },
+  body: {
     paddingHorizontal: 20,
-    paddingTop: 10,
-    paddingBottom: 28,
+    paddingTop: 12,
   },
-  emptyCard: {
+  summaryCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 28,
-    alignItems: 'center',
+    borderRadius: 18,
+    padding: 18,
     borderWidth: 1,
     borderColor: '#ECECE6',
-    gap: 6,
+    marginBottom: 20,
   },
-  emptyTitle: {
-    fontSize: 15,
+  summaryKicker: {
+    fontSize: 11,
     fontWeight: '700',
-    color: '#0B343E',
-    marginTop: 4,
-  },
-  emptyText: {
-    fontSize: 13,
+    letterSpacing: 0.7,
     color: '#6C7D82',
-    textAlign: 'center',
-    lineHeight: 19,
+    marginBottom: 8,
   },
-  itemCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#ECECE6',
-    padding: 14,
-    marginBottom: 12,
-  },
-  itemTopRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 12,
-  },
-  iconBox: {
-    width: 42,
-    height: 42,
-    borderRadius: 12,
-    backgroundColor: '#EBF3F0',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  iconBoxImage: {
-    backgroundColor: '#FBF3DC',
-  },
-  itemInfo: {
-    flex: 1,
-  },
-  badgeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 4,
-  },
-  categoryBadge: {
-    backgroundColor: '#E7F3EE',
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 6,
-  },
-  categoryBadgeText: {
-    fontSize: 10.5,
-    fontWeight: '700',
-    color: '#1E6B5C',
-    letterSpacing: 0.4,
-  },
-  metaDate: {
-    fontSize: 11.5,
-    color: '#7A8A8F',
-  },
-  itemTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#0B343E',
-    marginBottom: 2,
-  },
-  itemDesc: {
-    fontSize: 12.5,
-    color: '#5E6E73',
-    lineHeight: 18,
-  },
-  itemActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginTop: 12,
-    paddingTop: 10,
-    borderTopWidth: 1,
-    borderTopColor: '#F2EFE7',
-  },
-  openBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#FBF3DC',
-    borderWidth: 1,
-    borderColor: '#E5CE8E',
-    height: 38,
-    borderRadius: 10,
-    gap: 6,
-  },
-  openBtnText: {
-    fontSize: 12.5,
-    fontWeight: '700',
-    color: '#0B343E',
-  },
-  deleteBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#F0D6D6',
-    backgroundColor: '#FDF4F4',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(7, 44, 53, 0.5)',
-    justifyContent: 'flex-end',
-  },
-  modalCard: {
-    backgroundColor: '#FFFFFF',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    padding: 20,
-    maxHeight: '88%',
-  },
-  modalHeader: {
+  scoreRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: 14,
   },
-  modalTitle: {
-    fontSize: 18,
+  scoreBig: {
+    fontSize: 38,
     fontWeight: 'bold',
     color: '#0B343E',
   },
-  inputLabel: {
-    fontSize: 12.5,
+  badgeGood: {
+    backgroundColor: '#E6F4EE',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 16,
+  },
+  badgeGoodText: {
+    fontSize: 12,
     fontWeight: '700',
+    color: '#1E6B5C',
+  },
+  progressTrack: {
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#E6ECEB',
+    overflow: 'hidden',
+  },
+  progressFill: {
+    height: '100%',
+    backgroundColor: '#1E6B5C',
+    borderRadius: 4,
+  },
+  sectionTitle: {
+    fontSize: 18,
+    fontWeight: 'bold',
     color: '#0B343E',
-    marginTop: 10,
+    fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
+    marginBottom: 12,
+  },
+  card: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderWidth: 1,
+    borderColor: '#ECECE6',
+    marginBottom: 20,
+  },
+  unitProgressRow: {
+    paddingVertical: 10,
+  },
+  unitRowTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
     marginBottom: 6,
   },
-  input: {
-    height: 44,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#DCE2DF',
-    backgroundColor: '#FAF8F3',
-    paddingHorizontal: 12,
+  unitName: {
+    flex: 1,
     fontSize: 14,
-    color: '#0B343E',
-  },
-  textArea: {
-    height: 76,
-    paddingTop: 10,
-    textAlignVertical: 'top',
-  },
-  modalCatRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  modalCatChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 999,
-    backgroundColor: '#F3F1EA',
-    borderWidth: 1,
-    borderColor: '#ECE8DF',
-  },
-  modalCatChipActive: {
-    backgroundColor: '#E6F3EE',
-    borderColor: '#1E6B5C',
-  },
-  modalCatChipText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#5E6E73',
-  },
-  modalCatChipTextActive: {
-    color: '#1E6B5C',
-  },
-  pickRow: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  pickBtn: {
-    flex: 1,
-    height: 44,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: '#1E6B5C',
-    backgroundColor: '#E7F3EE',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-  },
-  pickBtnText: {
-    fontSize: 12.5,
     fontWeight: '700',
-    color: '#1E6B5C',
+    color: '#0B343E',
+    paddingRight: 8,
   },
-  pickedPreview: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginTop: 10,
-    backgroundColor: '#EBF3F0',
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    borderRadius: 10,
-  },
-  pickedName: {
-    flex: 1,
+  unitScore: {
     fontSize: 13,
-    fontWeight: '600',
-    color: '#0B343E',
+    fontWeight: '700',
+    color: '#1E6B5C',
   },
-  submitBtn: {
-    height: 50,
-    borderRadius: 14,
-    backgroundColor: '#0B343E',
+  miniTrack: {
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#E6ECEB',
+    overflow: 'hidden',
+  },
+  miniFill: {
+    height: '100%',
+    backgroundColor: '#1E6B5C',
+    borderRadius: 3,
+  },
+  divider: {
+    height: 1,
+    backgroundColor: '#F0EEE6',
+  },
+  visitCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: '#ECECE6',
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    marginTop: 18,
-    marginBottom: 8,
+    marginBottom: 10,
   },
-  submitBtnText: {
-    fontSize: 15,
+  visitIconBox: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: '#EBF3F0',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 12,
+  },
+  visitInfo: {
+    flex: 1,
+    paddingRight: 8,
+  },
+  visitUnit: {
+    fontSize: 14,
     fontWeight: '700',
-    color: '#FAF8F3',
+    color: '#0B343E',
+    marginBottom: 2,
+  },
+  visitMeta: {
+    fontSize: 12,
+    color: '#6C7D82',
+  },
+  visitRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  visitScore: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#1E6B5C',
+  },
+  emptyCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#ECECE6',
+    marginBottom: 16,
+    gap: 8,
+  },
+  emptyText: {
+    fontSize: 13,
+    color: '#6C7D82',
+    textAlign: 'center',
   },
 });

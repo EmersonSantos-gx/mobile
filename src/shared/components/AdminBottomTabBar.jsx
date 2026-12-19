@@ -52,6 +52,7 @@ const OVERVIEW_ROUTES = [
   'AdminChecklists',
   'AdminEditChecklist',
   'AdminReports',
+  'AdminLibrary',
   'AdminSubmissionDetails',
   'AdminVisitReport',
 ];
